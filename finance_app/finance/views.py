@@ -256,8 +256,11 @@ def cashbook_project_budget(request, project_id):
 def cashbook_delete(request, pk):
     obj = get_object_or_404(CashBook, pk=pk)
     if request.method == "POST":
-        obj.delete(); messages.success(request, "Cash book deleted."); return redirect("finance:cashbook_list")
-    return render(request, "finance/confirm_delete.html", {"object": obj, "cancel_url": reverse("finance:cashbook_detail", args=[obj.pk])})
+        obj.delete()
+        messages.success(request, "Cash book deleted.")
+        return redirect("finance:cashbook_list")
+    return render(request, "finance/confirm_delete.html",
+                  {"object": obj, "cancel_url": reverse("finance:cashbook_detail", args=[obj.pk])})
 
 
 @login_required(login_url="login")
@@ -268,30 +271,46 @@ def reconciliation_create(request, cash_book_pk):
     form = BankReconciliationForm(request.POST or None, instance=reconciliation)
     formset = BankReconciliationItemFormSet(request.POST or None, instance=reconciliation)
     if request.method == "POST" and form.is_valid() and formset.is_valid():
-        obj = form.save(commit=False); obj.cash_book = cash_book; obj.prepared_by = request.user; obj.save(); formset.instance = obj; formset.save(); messages.success(request, "Bank reconciliation saved."); return redirect("finance:reconciliation_detail", pk=obj.pk)
-    return render(request, "finance/reconciliation_form.html", {"form": form, "formset": formset, "cash_book": cash_book})
+        obj = form.save(commit=False)
+        obj.cash_book = cash_book
+        obj.prepared_by = request.user
+        obj.save()
+        formset.instance = obj
+        formset.save()
+        messages.success(request, "Bank reconciliation saved.")
+        return redirect("finance:reconciliation_detail", pk=obj.pk)
+    return render(request, "finance/reconciliation_form.html",
+                  {"form": form, "formset": formset, "cash_book": cash_book})
 
 
 @login_required(login_url="login")
 def reconciliation_detail(request, pk):
-    obj = get_object_or_404(BankReconciliation.objects.select_related("cash_book").prefetch_related("items"), pk=pk)
-    return render(request, "finance/reconciliation_detail.html", {"reconciliation": obj})
+    obj = get_object_or_404(BankReconciliation.objects.select_related("cash_book")
+                            .prefetch_related("items"), pk=pk)
+    return render(request, "finance/reconciliation_detail.html",
+                  {"reconciliation": obj})
 
 
 @login_required(login_url="login")
-def export_budget(request, pk): return budget_xlsx(get_object_or_404(FinanceBudget, pk=pk), request=request)
+def export_budget(request, pk):
+    return budget_xlsx(get_object_or_404(FinanceBudget, pk=pk), request=request)
 
 
 @login_required(login_url="login")
-def export_performance(request, pk): return performance_xlsx(get_object_or_404(FinanceBudget, pk=pk), request=request)
+def export_performance(request, pk):
+    return performance_xlsx(get_object_or_404(FinanceBudget, pk=pk), request=request)
 
 
 @login_required(login_url="login")
-def export_cashbook(request, pk): return cashbook_xlsx(get_object_or_404(CashBook.objects.prefetch_related("entries"), pk=pk), request=request)
+def export_cashbook(request, pk):
+    return cashbook_xlsx(get_object_or_404(CashBook.objects.prefetch_related("entries"), pk=pk),
+                         request=request)
 
 
 @login_required(login_url="login")
-def export_reconciliation(request, pk): return reconciliation_xlsx(get_object_or_404(BankReconciliation.objects.select_related("cash_book").prefetch_related("items"), pk=pk), request=request)
+def export_reconciliation(request, pk):
+    return reconciliation_xlsx(get_object_or_404(BankReconciliation.objects.select_related("cash_book")
+                                                 .prefetch_related("items"), pk=pk), request=request)
 
 
 @login_required(login_url="login")
