@@ -21,6 +21,8 @@ from django.conf import settings
 from account.models import Department, Profile, Unit
 from core.project_models import ProjectBudget, Project
 from core.models import CurrencyRate
+from core.delegation_models import Delegation
+from core.delegation_utils import can_perform
 from core.services import display_amount_from_ugx, get_user_currency, user_amount_to_ugx
 from notification.models import NotificationRecipient
 from notification.utils import notify
@@ -689,7 +691,7 @@ def review_procurement(request, pk):
 
     procurement = get_object_or_404(ProcurementPlan, pk=pk)
 
-    if not is_programs_head(request.user):
+    if not can_perform(request.user, Delegation.REVIEW, is_programs_head)[0]:
         messages.warning(request,"Only Programs Head can review procurement plans.")
         return redirect("dashboard")
 
@@ -769,7 +771,7 @@ def approve_procurement(request, pk):
         pk=pk
     )
 
-    if not is_executive_director(request.user):
+    if not can_perform(request.user, Delegation.APPROVE, is_executive_director)[0]:
         messages.warning(
             request,
             "Only Executive Director can approve."
@@ -1033,14 +1035,16 @@ def supplier_report(request, supplier_id=None):
         ws = wb.active
         ws.title = "Supplier Report"
 
-        logo_url = 'static/images/ricewn.png'
-        try:
-            logo = Image(logo_url)
-            logo.height = 80
-            logo.width = 210
-            ws.add_image(logo, 'A1')
-        except FileNotFoundError:
-            print('Logo not found.')
+        from core.pdf_utils import organization_logo_path
+        logo_path = organization_logo_path()
+        if logo_path:
+            try:
+                logo = Image(logo_path)
+                logo.height = 80
+                logo.width = 210
+                ws.add_image(logo, 'A1')
+            except FileNotFoundError:
+                print('Organization logo not found.')
 
         if supplier:
             title_row = 6

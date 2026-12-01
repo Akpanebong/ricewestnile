@@ -1,0 +1,64 @@
+{% extends "hr/base.html" %}
+{% block title %}Create Delegation{% endblock %}
+{% block extra_head %}
+<style>
+  .delegation-page { max-width: 820px; }
+  .delegation-card { border: 0; border-radius: 1rem; overflow: hidden; }
+  .delegation-card__header { background: linear-gradient(135deg, #0e7a55, #146c94); color: #fff; padding: 1.5rem 1.75rem; }
+  .delegation-card__body { padding: 1.75rem; }
+  .delegation-section-title { color: #173b35; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .delegation-field label { color: #29443e; font-size: .88rem; font-weight: 700; margin-bottom: .45rem; }
+  .delegation-field .form-control, .delegation-field .form-select { border-radius: .55rem; min-height: 2.75rem; }
+  .delegation-field .form-control:focus, .delegation-field .form-select:focus { border-color: #0e7a55; box-shadow: 0 0 0 .2rem rgba(14, 122, 85, .14); }
+  .responsibility-options { background: #f7faf9; border: 1px solid #dce9e4; border-radius: .65rem; padding: .8rem 1rem; }
+  .responsibility-options .form-check { display: inline-flex; align-items: center; min-width: 8rem; margin: .2rem 1rem .2rem 0; }
+  .responsibility-options .form-check-label { font-weight: 600; margin: 0 0 0 .45rem; }
+  .delegation-help { color: #64748b; font-size: .82rem; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="container delegation-page py-4">
+  <div class="mb-4">
+    <a href="{% url 'delegation:list' %}" class="text-decoration-none small"><i class="fa-solid fa-arrow-left me-1"></i> Back to delegations</a>
+  </div>
+  <div class="card delegation-card shadow-sm">
+    <div class="delegation-card__header">
+      <h1 class="h3 mb-2"><i class="fa-solid fa-people-arrows me-2"></i>Delegate responsibilities</h1>
+      <p class="mb-0 opacity-75">Arrange temporary cover for selected responsibilities while you remain accountable for your normal duties.</p>
+    </div>
+    <form method="post" novalidate>
+    {% csrf_token %}
+      <div class="delegation-card__body">
+        {% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="delegation-section-title mb-3">Delegation details</div>
+        <div class="delegation-field mb-4">
+          {{ form.delegate.label_tag }}
+          {{ form.delegate }}
+          {% for error in form.delegate.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="delegation-field mb-4">
+          <label for="id_responsibilities">Responsibilities</label>
+          <div class="responsibility-options{% if form.responsibilities.errors %} border-danger{% endif %}">
+            {% for choice in form.responsibilities %}<div class="form-check">{{ choice.tag }}<label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label></div>{% endfor %}
+          </div>
+          <div class="delegation-help mt-2">{{ form.responsibilities.help_text }}</div>
+          {% for error in form.responsibilities.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="delegation-section-title mb-3">Coverage period</div>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6 delegation-field">{{ form.start_date.label_tag }}{{ form.start_date }}{% for error in form.start_date.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+          <div class="col-md-6 delegation-field">{{ form.end_date.label_tag }}{{ form.end_date }}{% for error in form.end_date.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>
+        </div>
+        <div class="delegation-field mb-4">
+          {{ form.reason.label_tag }}{{ form.reason }}
+          {% for error in form.reason.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+          <button class="btn btn-primary px-4" type="submit"><i class="fa-solid fa-check me-2"></i>Create delegation</button>
+          <a class="btn btn-outline-secondary px-4" href="{% url 'delegation:list' %}">Cancel</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

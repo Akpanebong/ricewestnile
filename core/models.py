@@ -117,20 +117,6 @@ class CurrencyRate(models.Model):
 
 
 class OrganizationSettings(models.Model):
-    """
-    Organization-wide configuration — a singleton (always pk=1). Distinct
-    from a user's own display-currency preference: `base_currency` here is
-    the currency every financial figure is normalized to internally (what
-    FinancialTransaction.amount is stored in), so it reflects the region
-    the deployment actually operates in rather than being hardcoded to UGX.
-
-    Deliberately not freely re-editable once real financial data exists —
-    see can_change_base_currency() — because every historical amount was
-    normalized against whatever base was configured when it was recorded;
-    changing the base without reconverting that history would silently mix
-    currencies in every report.
-    """
-
     base_currency = models.CharField(
         max_length=3,
         default=CurrencyRate.UGX,
@@ -140,6 +126,7 @@ class OrganizationSettings(models.Model):
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
     )
+    logo = models.ImageField(upload_to="logos/", blank=True)
 
     class Meta:
         verbose_name = "Organization Settings"
@@ -176,3 +163,6 @@ class OrganizationSettings(models.Model):
 
     def __str__(self):
         return f"Organization Settings (base currency: {self.base_currency})"
+
+
+from .delegation_models import Delegation  # noqa: E402,F401

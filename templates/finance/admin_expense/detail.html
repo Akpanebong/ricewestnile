@@ -34,10 +34,13 @@
             {% endif %}
 
             {% if obj.status != "approved" and obj.status != 'rejected'%}
-            {% if request.user|has_group:'Assets' or request.user|has_group:'Finance' or request.user|has_group:'Operations' or request.user|has_group:'ED' %}
+            {% if request.user|has_group:'Assets' or request.user|has_group:'Head of Assets' or request.user|has_group:'Finance' or request.user.unit.head == request.user %}
             <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#approveModal">
     Approve
 </button>
+            <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#rejectModal">
+                Reject
+            </button>
             {% endif %}
             {% else %}
             <a href="{% url 'finance:admin_expense_pdf' obj.pk obj.slug %}"
@@ -187,7 +190,7 @@
                     <ul class="list-group list-group-flush">
 
                         <li class="list-group-item">
-                            <small class="text-muted">Created By</small><br>
+                            <small class="text-muted">Requester</small><br>
                             <strong>{{ obj.created_by }}</strong>
                         </li>
 
@@ -245,6 +248,28 @@
         </form>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<div class="modal fade modal-dialog modal-dialog-centered" id="rejectModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Reject Expense</h5>
+      </div>
+      <form method="post" action="{% url 'finance:approve_admin_expense' obj.pk obj.slug %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reject">
+        <div class="modal-body">
+          <label for="rejectionReason" class="form-label">Reason for rejection</label>
+          <textarea id="rejectionReason" name="reason" class="form-control" rows="3" required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">Confirm Rejection</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>

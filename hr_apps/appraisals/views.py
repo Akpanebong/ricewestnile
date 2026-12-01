@@ -9,7 +9,6 @@ from hr_apps.HRapp.views import is_hr, is_supervisor
 from hr_apps.HRapp.models import Employee
 from .models import Appraisal, PerformanceImprovementPlan
 from hr_apps.HRapp.templatetags.group_tags import has_group
-from hr_apps.HRapp.utils import logo_path
 from account.models import Profile
 from .utils import send_appraisal_email, render_to_pdf
 from django.core.paginator import Paginator
@@ -396,7 +395,7 @@ def cmt_approval(request, pk):
         appraisal.save()
 
         # 🔥 Generate PDF
-        pdf = render_to_pdf('performance/appraisal_pdf.html', {'appraisal': appraisal, "logo_path": logo_path})
+        pdf = render_to_pdf('performance/appraisal_pdf.html', {'appraisal': appraisal})
 
         if pdf:
             from django.core.files.base import ContentFile

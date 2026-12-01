@@ -31,8 +31,10 @@ from django.core.mail import EmailMultiAlternatives
 from datetime import date, datetime
 from django.utils.timezone import now, timedelta
 from django.db.models import Avg, Count, Q
-from .utils import (render_to_pdf, yearly_leave_allocation_report, staff_leave_balance_report, employee_leave_balances,
-                    logo_path, )
+from .utils import (render_to_pdf, yearly_leave_allocation_report, staff_leave_balance_report, employee_leave_balances)
+from core.pdf_utils import organization_logo_path
+from core.delegation_models import Delegation
+from core.delegation_utils import can_act_for, can_perform
 from account.permissions import deny_signatory_conflict, is_cmt as is_cmt_user, signature_required
 import logging
 
@@ -652,13 +654,15 @@ def apply_leave(request):
 
 @login_required(login_url='login')
 @signature_required
-@user_passes_test(is_supervisor)
 def approve_supervisor(request, pk, action):
     leave = get_object_or_404(Leave, pk=pk)
 
-    assigned_employee = getattr(request.user, "employee", None)
-    if not request.user.is_superuser and (
-        not assigned_employee or leave.supervisor_id != assigned_employee.id
+    assigned_employee = leave.supervisor
+    if not request.user.is_superuser and not assigned_employee:
+        messages.error(request, "This leave request has no assigned supervisor.")
+        return redirect(reverse("leave_detail", kwargs={"pk": pk, "slug": leave.slug}))
+    if not request.user.is_superuser and not can_act_for(
+        request.user, assigned_employee.user, Delegation.REVIEW,
     ):
         messages.error(request, "Only the assigned supervisor can action this leave request.")
         return redirect(reverse("leave_detail", kwargs={"pk": pk, "slug": leave.slug}))
@@ -733,9 +737,12 @@ def approve_supervisor(request, pk, action):
 
 @login_required(login_url='login')
 @signature_required
-@user_passes_test(is_hr)
 def approve_hr(request, pk, action):
     leave = get_object_or_404(Leave, pk=pk)
+
+    if not can_perform(request.user, Delegation.REVIEW, is_hr)[0]:
+        messages.error(request, "Only HR staff or an active HR delegate can action this leave request.")
+        return redirect(reverse("leave_detail", kwargs={"pk": pk, "slug": leave.slug}))
 
     if action in {"approved", "denied"} and deny_signatory_conflict(
         request,
@@ -805,9 +812,12 @@ def approve_hr(request, pk, action):
 
 @login_required(login_url='login')
 @signature_required
-@user_passes_test(is_ed)
 def approve_ed(request, pk, action):
     leave = get_object_or_404(Leave, pk=pk)
+
+    if not can_perform(request.user, Delegation.APPROVE, is_ed)[0]:
+        messages.error(request, "Only the ED or an active ED delegate can action this leave request.")
+        return redirect(reverse("leave_detail", kwargs={"pk": pk, "slug": leave.slug}))
 
     if action in {"approved", "denied"} and deny_signatory_conflict(
         request,
@@ -1236,8 +1246,8 @@ def export_attendance_pdf(request):
     width, height = A4
 
     # --- Header Section ---
-    logo_path = os.path.join(settings.STATICFILES_DIRS[0], "images/ricewn.png")
-    if os.path.exists(logo_path):
+    logo_path = organization_logo_path()
+    if logo_path and os.path.exists(logo_path):
         p.drawImage(logo_path, 40, height - 80, width=160, height=60, mask="auto")
 
     p.setFont("Helvetica-Bold", 18)

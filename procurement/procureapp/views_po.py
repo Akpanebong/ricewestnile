@@ -4,14 +4,13 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 from django.shortcuts import render, get_object_or_404, redirect
 from django.http import HttpResponse
+from django.core.files.base import ContentFile
 from django.template.loader import render_to_string
 from django.core.mail import EmailMultiAlternatives, send_mail
 from django.utils.html import strip_tags
 from .models import RFQSendLog, PurchaseOrder, SupplierSpendReport
 from .forms import PurchaseOrderForm
-import os
-from io import BytesIO
-from xhtml2pdf import pisa
+from .utils import render_pdf_to_bytes
 
 
 def create_purchase_order(request, send_log_id):
@@ -37,9 +36,6 @@ def create_purchase_order(request, send_log_id):
         return redirect('log_rfq', send_log.rfq.reference_no)
 
     if request.method == 'POST':
-        # LOGO_PATH = os.path.join(settings.BASE_DIR, "static/assets/images/ricewn.png")
-        LOGO_PATH = os.path.join(settings.BASE_DIR, "static", "assets", "images", "ricewn.png")
-
         form = PurchaseOrderForm(request.POST, rfq=rfq, supplier=supplier)
         if form.is_valid():
             po = form.save(commit=False)
@@ -56,15 +52,15 @@ def create_purchase_order(request, send_log_id):
                 'po': po,
                 'plan': plan,
                 'products': products,
-                'logo_url': LOGO_PATH
             }
 
             # === Render PDF ===
-            html_pdf = render_to_string('po/purchase_order_pdf.html', context)
-            pdf_buffer = BytesIO()
-            pisa.CreatePDF(BytesIO(html_pdf.encode('utf-8')), dest=pdf_buffer)
+            pdf_bytes = render_pdf_to_bytes('po/purchase_order_pdf.html', context, request=request)
+            if not pdf_bytes:
+                messages.error(request, 'The purchase order PDF could not be generated.')
+                return redirect('log_rfq', send_log.rfq.reference_no)
             filename = f'purchase_order_{po.po_number}.pdf'
-            po.pdf.save(filename, pdf_buffer)
+            po.pdf.save(filename, ContentFile(pdf_bytes))
 
             # === Render Email HTML ===
             email_html = render_to_string('po/purchase_order_email.html', {'po': po})
@@ -77,7 +73,7 @@ def create_purchase_order(request, send_log_id):
             # === Send Email ===
             email = EmailMultiAlternatives(subject, email_text, from_email, recipient,)
             email.attach_alternative(email_html, "text/html")
-            email.attach(filename, pdf_buffer.getvalue(), 'application/pdf')
+            email.attach(filename, pdf_bytes, 'application/pdf')
             email.send()
             messages.success(request, f'LPO with PO# ({po.po_number}) generated and sent to {supplier})')
             po.sent = True

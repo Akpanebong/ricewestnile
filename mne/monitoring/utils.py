@@ -3,7 +3,7 @@ import pandas as pd
 from xhtml2pdf import pisa
 from django.http import HttpResponse
 from django.template.loader import render_to_string
-from procurement.procureapp.utils import link_callback
+from core.pdf_utils import link_callback, pdf_context
 
 
 def apply_filters(qs, params):
@@ -92,7 +92,7 @@ def generate_pdf_from_queryset(qs, filename='data_export.pdf', template='reports
     if context_extra:
         context.update(context_extra)
 
-    html = render_to_string(template, context)
+    html = render_to_string(template, pdf_context(context))
     result = io.BytesIO()
     pisa_status = pisa.CreatePDF(src=html, dest=result, encoding='utf-8', link_callback=link_callback)
 

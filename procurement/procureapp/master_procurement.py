@@ -86,13 +86,19 @@ def master_procurement_plan(request):
         'status_choices': ProcurementPlan._meta.get_field('status').choices,
         'export_querystring': export_querystring,
         'display_currency_code': get_user_currency(request),
+        'display_currency': get_user_currency(request),
         'org_name': 'RICE WEST NILE',
         'request': request,
     }
 
     export = request.GET.get('format')
     if export == 'pdf':
-        return render_pdf('procurement/master_plan_pdf.html', context, f'Master_Procurement_Plan_{filters["year"]}.pdf')
+        return render_pdf(
+            'procurement/master_plan_pdf.html',
+            context,
+            f'Master_Procurement_Plan_{filters["year"]}.pdf',
+            request=request,
+        )
     if export == 'excel':
         return _export_master_plan_excel(context, request)
 

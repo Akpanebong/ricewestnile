@@ -29,7 +29,10 @@ class CashRequisitionAdmin(admin.ModelAdmin):
         "donor_code",
         "status",
         "created_by",
+        "checked_by",
         "approved_by",
+        "received_by",
+        "paid_by",
         "created_at",
         "total_amount_display",
     )
@@ -53,9 +56,10 @@ class CashRequisitionAdmin(admin.ModelAdmin):
     readonly_fields = (
         "slug",
         "created_by",
-        "checked_by",
-        "reviewed_by",
-        "approved_by",
+        # "checked_by",
+        # "approved_by",
+        # "received_by",
+        # "paid_by",
         "created_at",
     )
 
@@ -84,8 +88,9 @@ class CashRequisitionAdmin(admin.ModelAdmin):
             "fields": (
                 "created_by",
                 "checked_by",
-                "reviewed_by",
                 "approved_by",
+                "received_by",
+                "paid_by",
                 "created_at",
             )
         }),
@@ -188,13 +193,16 @@ class AdminExpenseNoteAdmin(admin.ModelAdmin):
 
     list_display = (
         "id",
+        "status",
         "created_by",
+        "reviewed_by",
+        "approved_by",
         "created_at",
     )
 
-    list_filter = ("created_at",)
+    list_filter = ("status", "created_at")
 
-    search_fields = ("created_by__username",)
+    search_fields = ("created_by__username", "reviewed_by__username", "approved_by__username")
 
 
 @admin.register(models.FinanceBudget)

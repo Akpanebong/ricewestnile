@@ -36,7 +36,7 @@
     href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
 >
 
-<link rel="icon" href="{% static 'images/ricewn_.png' %}" type="image/x-icon">
+{% if organization_settings.logo %}<link rel="icon" href="{{ organization_settings.logo.url }}" type="image/x-icon">{% endif %}
 
 
 <!-- =====================================================
@@ -60,6 +60,8 @@
 .sidebar-submenu a:active {
     text-decoration: none !important;
 }
+
+    a:hover {text-decoration: none}
 
 </style>
 {% block extra_head %}{% endblock %}
@@ -111,7 +113,7 @@
         >
 
             <img
-                src="{% static 'images/ricewn.png' %}"
+                src="{{ organization_settings.logo.url }}"
                 height="36"
                 class="me-2"
                 alt="RICE WN Logo"
@@ -540,6 +542,12 @@
                 <li>
                     <a class="dropdown-item header-dropdown-item" href="{% url 'currency_settings' %}">
                         <i class="fa-solid fa-earth-africa"></i> Currency &amp; Region
+                    </a>
+                </li>
+
+                <li>
+                    <a class="dropdown-item header-dropdown-item" href="{% url 'delegation:list' %}">
+                        <i class="fa-solid fa-people-arrows"></i> Delegate Responsibilities
                     </a>
                 </li>
 

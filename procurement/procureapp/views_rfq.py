@@ -1,8 +1,6 @@
 import hashlib
-from io import BytesIO
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.template.loader import render_to_string
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse_lazy, reverse
 import re
@@ -12,12 +10,11 @@ from django.utils import timezone
 from django.contrib.auth.decorators import login_required
 from django.core.mail import get_connection, EmailMessage
 from django.conf import settings
-from xhtml2pdf import pisa
 
 from hr_apps.HRapp.templatetags.group_tags import has_group
 from procurement.procureapp.forms import RFQForm
 from procurement.procureapp.models import Requisition, RFQ, RFQSendLog, ProcurementPlan, PurchaseOrder
-from procurement.procureapp.utils import render_pdf, head_of_procurement_required
+from procurement.procureapp.utils import render_pdf, render_pdf_to_bytes, head_of_procurement_required
 
 connection = get_connection()
 
@@ -70,17 +67,15 @@ def create_rfq(request, pk):
                 'organization_name': 'RICE West Nile',
                 'total_amount': requisition.total,
             }
-            html_content = render_to_string('procurement/rfq_pdf.html', context)
-            pdf_file = BytesIO()
-            pisa_status = pisa.CreatePDF(html_content, dest=pdf_file)
-            if pisa_status.err:
+            pdf_bytes = render_pdf_to_bytes('procurement/rfq_pdf.html', context, request=request)
+            if not pdf_bytes:
                 messages.error(request, "Error generating RFQ PDF.")
                 return redirect('rfq_list')
 
             # Sanitize filename to avoid invalid path characters
             safe_ref = re.sub(r'[^a-zA-Z0-9_-]', '_', rfq.reference_no)
             filename = f"rfq-{safe_ref}.pdf"
-            rfq.file.save(filename, ContentFile(pdf_file.getvalue()), save=True)
+            rfq.file.save(filename, ContentFile(pdf_bytes), save=True)
 
             messages.success(request, f"RFQ created successfully for Requisition {requisition.number}.")
             return redirect('rfq_list')

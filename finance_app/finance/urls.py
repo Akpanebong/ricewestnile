@@ -38,6 +38,8 @@ urlpatterns = [
     path("requisition/<int:pk>/submit/<slug:slug>/", views.submit_requisition, name="submit_cash_req"),
     path("requisition/<int:pk>/approve/<slug:slug>/", views.approve_requisition, name="approve_cash_req"),
     path("requisition/<int:pk>/reject/<slug:slug>/", views.reject_requisition, name="reject_cash_req"),
+    path("requisition/<int:pk>/disburse/<slug:slug>/", views.disburse_requisition, name="disburse_cash_req"),
+    path("requisition/<int:pk>/receive/<slug:slug>/", views.receive_requisition, name="receive_cash_req"),
 
     path("requisition/<int:pk>/pdf/<slug:slug>/", views.requisition_pdf, name="cash_req_pdf"),
 

@@ -615,15 +615,15 @@
 
 
                     <!-- Workflow Advancement -->
-                    {% if obj.status != "approved" and obj.status != "rejected" %}
+                    {% if obj.status == "submitted" or obj.status == "operations_review" %}
 
-                        {% if request.user|has_group:"Finance" or request.user|has_group:"Operations" or request.user|has_group:"ED" %}
+                        {% if obj.status == "submitted" and can_check_requisition or obj.status == "operations_review" and request.user|has_group:"ED" %}
 
                             <button
                                 type="button"
                                 class="btn btn-success approve-btn"
                                 data-url="{% url 'finance:approve_cash_req' obj.id obj.slug %}"
-                                data-role="{% if obj.status == 'submitted' %}finance{% elif obj.status == 'finance_review' %}operations{% elif obj.status == 'operations_review' %}ed{% endif %}"
+                                data-role="{% if obj.status == 'submitted' %}checker{% elif obj.status == 'operations_review' %}ed{% endif %}"
                             >
                                 <i class="fa-solid fa-forward-step me-1"></i>
                                 Advance Workflow
@@ -633,9 +633,27 @@
 
                     {% endif %}
 
+                    {% if obj.status == "approved" and request.user|has_group:"Finance" %}
+                        <form method="post" action="{% url 'finance:disburse_cash_req' obj.id obj.slug %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fa-solid fa-money-bill-transfer me-1"></i>
+                                Disburse Funds
+                            </button>
+                        </form>
+                    {% elif obj.status == "disbursed" and obj.created_by == request.user %}
+                        <form method="post" action="{% url 'finance:receive_cash_req' obj.id obj.slug %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-success">
+                                <i class="fa-solid fa-hand-holding-dollar me-1"></i>
+                                Confirm Received
+                            </button>
+                        </form>
+                    {% endif %}
+
 
                     <!-- PDF -->
-                    {% if obj.status == "approved" %}
+                    {% if obj.status == "approved" or obj.status == "disbursed" or obj.status == "received" %}
 
                         <a
                             href="{% url 'finance:cash_req_pdf' obj.id obj.slug %}"
@@ -649,7 +667,7 @@
 
 
                     <!-- Reject -->
-                    {% if obj.status != "approved" and obj.status != "rejected" %}
+                    {% if obj.status == "submitted" or obj.status == "operations_review" %}
 
                         <button
                             type="button"
@@ -743,7 +761,25 @@
 
                             <span class="req-status status-operations-review">
                                 <i class="fa-solid fa-user-check"></i>
-                                Operations Review
+                                ED Authorization
+                            </span>
+
+                        {% elif obj.status == "disbursed" %}
+                            <span class="req-status status-approved">
+                                <i class="fa-solid fa-money-bill-transfer"></i>
+                                Disbursed — Awaiting Receipt
+                            </span>
+
+                        {% elif obj.status == "received" %}
+                            <span class="req-status status-approved">
+                                <i class="fa-solid fa-hand-holding-dollar"></i>
+                                Fund Received with thanks
+                            </span>
+
+                        {% elif obj.status == "paid" %}
+                            <span class="req-status status-approved">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Paid
                             </span>
 
                         {% elif obj.status == "approved" %}
@@ -827,23 +863,12 @@
                     </div>
 
 
-                    <div class="workflow-step {% if not obj.reviewed_by %}pending{% endif %}">
-                        <span class="workflow-step-label">
-                            Reviewed By
-                        </span>
-
-                        <span class="workflow-step-value">
-                            {{ obj.reviewed_by|default:"Pending" }}
-                        </span>
-                    </div>
-
-
                     <div class="workflow-step {% if not obj.approved_by %}pending{% endif %}">
                         <span class="workflow-step-label">
                             {% if obj.status == "rejected" %}
                                 Rejected By
                             {% else %}
-                                Approved By
+                                Authorized By
                             {% endif %}
                         </span>
 
@@ -853,14 +878,24 @@
                     </div>
 
 
-                    <div class="workflow-step">
-                        <span class="workflow-step-label">
-                            Currency
-                        </span>
+<!--                    <div class="workflow-step">-->
+<!--                        <span class="workflow-step-label">-->
+<!--                            Currency-->
+<!--                        </span>-->
 
-                        <span class="workflow-step-value">
-                            {{ display_currency|default:"—" }}
-                        </span>
+<!--                        <span class="workflow-step-value">-->
+<!--                            {{ display_currency|default:"—" }}-->
+<!--                        </span>-->
+<!--                    </div>-->
+
+                    <div class="workflow-step {% if not obj.received_by %}pending{% endif %}">
+                        <span class="workflow-step-label">Received By</span>
+                        <span class="workflow-step-value">{{ obj.received_by|default:"Pending" }}</span>
+                    </div>
+
+                    <div class="workflow-step {% if not obj.paid_by %}pending{% endif %}">
+                        <span class="workflow-step-label">Paid / Disbursed By</span>
+                        <span class="workflow-step-value">{{ obj.paid_by|default:"Pending" }}</span>
                     </div>
 
                 </div>
@@ -1109,10 +1144,11 @@
 
         {% include 'finance/approval_confirmation.html' %}
 
+                    {% if obj.status == "submitted" or obj.status == "operations_review" %}
         <div class="workflow-actions">
 
             {% if request.user|has_group:"Finance" or request.user|has_group:"Operations" or request.user|has_group:"ED" %}
-
+                {% if admin_expense.status == 'approved' %}
                 <button
                     type="button"
                     class="btn btn-success approve-btn"
@@ -1123,6 +1159,7 @@
                     Advance Workflow
                 </button>
 
+            {% endif %}
             {% endif %}
 
 
@@ -1136,7 +1173,7 @@
             </button>
 
         </div>
-
+  {% endif %}
     {% endif %}
 
 </div>

@@ -1,26 +1,22 @@
-import os
 from collections import defaultdict
 from datetime import date, datetime
 from email.mime.image import MIMEImage
 from io import BytesIO
 from typing import Optional, Tuple
-from django.conf import settings
 from django.core.files.base import ContentFile
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
+from core.pdf_utils import link_callback, pdf_context
 from account.models import Profile
 from .models import Leave, LeaveDocument, LeaveType, Employee
 
 
-logo_path = os.path.join(settings.BASE_DIR, "static", "images", "ricewn.png")
-
-
 def render_to_pdf(template_src, context_dict={}):
-    html = render_to_string(template_src, context_dict)
+    html = render_to_string(template_src, pdf_context(context_dict))
     result = BytesIO()
 
-    pdf = pisa.pisaDocument(BytesIO(html.encode("UTF-8")), result)
+    pdf = pisa.pisaDocument(BytesIO(html.encode("UTF-8")), result, link_callback=link_callback)
 
     if not pdf.err:
         return HttpResponse(
@@ -39,14 +35,14 @@ def _html_to_pdf_bytes(html_string):
     result = BytesIO()
     # note: pisaDocument accepts bytes stream; we ensure UTF-8 encoding
     pdf = pisa.pisaDocument(BytesIO(html_string.encode('utf-8')), dest=result,
-                            encoding='utf-8')
+                            encoding='utf-8', link_callback=link_callback)
     if pdf.err:
         return None
     return result.getvalue()
 
 
 def render_template_to_pdf_bytes(template_name, context):
-    html = render_to_string(template_name, context)
+    html = render_to_string(template_name, pdf_context(context))
     return _html_to_pdf_bytes(html)
 
 
@@ -93,7 +89,6 @@ def generate_and_save_staff_hr_pdfs(leave):
             "rows": rows,
             "copy_title": copy_title,
             "generated_at": datetime.now(),
-            "logo_path": logo_path,
         }
 
         pdf_bytes = render_template_to_pdf_bytes(

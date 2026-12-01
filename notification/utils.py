@@ -424,7 +424,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
-from hr_apps.HRapp.utils import logo_path
+from core.pdf_utils import organization_logo_path
 # from urllib3.contrib.emscripten import request
 from account.models import Profile
 from .models import Notification, NotificationRecipient
@@ -439,13 +439,14 @@ def _send_html_email(*, subject, to, template, context):
 
     email.attach_alternative(html, "text/html")
 
-    with open(logo_path, "rb") as f:
-        logo = MIMEImage(f.read())
+    logo_path = organization_logo_path()
+    if logo_path:
+        with open(logo_path, "rb") as f:
+            logo = MIMEImage(f.read())
 
-    logo.add_header("Content-ID", "<company_logo>")
-    logo.add_header("Content-Disposition", "inline", filename="ricewn.png")
-
-    email.attach(logo)
+        logo.add_header("Content-ID", "<company_logo>")
+        logo.add_header("Content-Disposition", "inline", filename="organization-logo")
+        email.attach(logo)
 
 
 

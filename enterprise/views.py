@@ -5,18 +5,29 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.mail import EmailMessage, get_connection
 from django.http import HttpResponseNotAllowed
+from django.contrib import messages
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_protect
 
 from django.contrib.auth.decorators import login_required
 
 from .system_catalog import visible_systems
+from core.delegation_utils import active_delegations, expire_delegations
 
 logger = logging.getLogger(__name__)
 
 @login_required
 def system_home(request):
-    return render(request, "enterprise/system_home.html", {"systems": visible_systems(request.user)})
+    expire_delegations()
+    current_delegations = active_delegations().exclude(delegator=request.user, delegate=request.user)
+    notice_key = ",".join(str(item.pk) for item in current_delegations)
+    if notice_key and request.session.get("delegation_notice_key") != notice_key:
+        messages.info(request, "Active responsibility delegations are shown below so staff know who is covering each duty.")
+        request.session["delegation_notice_key"] = notice_key
+    return render(request, "enterprise/system_home.html", {
+        "systems": visible_systems(request.user),
+        "active_delegations": current_delegations,
+    })
 
 
 def custom_404_view(request, exception):

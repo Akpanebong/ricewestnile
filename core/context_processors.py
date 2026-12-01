@@ -1,3 +1,10 @@
+from .models import OrganizationSettings
+
+
+def organization_context(request):
+    return {"organization_settings": OrganizationSettings.load()}
+
+
 def currency_context(request):
     try:
         from .services import CURRENCY_LABELS, SUPPORTED_CURRENCIES, get_base_currency, get_latest_usd_rates, get_user_currency

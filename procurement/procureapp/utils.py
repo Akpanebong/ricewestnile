@@ -8,45 +8,15 @@ from django.conf import settings
 from django.shortcuts import redirect
 from django.template.loader import get_template
 from django.http import HttpResponse
-from django.contrib.staticfiles import finders
 from xhtml2pdf import pisa
-import os
-
-
-def link_callback(uri, rel):
-
-    # STATIC FILES
-    if uri.startswith(settings.STATIC_URL):
-
-        relative_path = uri.replace(settings.STATIC_URL, "")
-        # finders.find() locates the file straight from each app's static/
-        # dir (works in dev, where `collectstatic` is rarely run) and falls
-        # back to STATIC_ROOT for a deployment that does run collectstatic
-        # and may not keep the source app dirs around.
-        path = finders.find(relative_path) or os.path.join(settings.STATIC_ROOT, relative_path)
-
-    # MEDIA FILES
-    elif uri.startswith(settings.MEDIA_URL):
-
-        path = os.path.join(
-            settings.MEDIA_ROOT,
-            uri.replace(settings.MEDIA_URL, "")
-        )
-
-    else:
-        return uri
-
-    if not path or not os.path.isfile(path):
-        raise Exception(f"File not found: {path}")
-
-    return path
+from core.pdf_utils import link_callback, pdf_context
 
 
 # for direct download of pdf
 def render_pdf(template, ctx, filename, request=None):
 
     template = get_template(template)
-    html = template.render(ctx, request)
+    html = template.render(pdf_context(ctx), request)
 
     pdf_buffer = BytesIO()
     pisa_status = pisa.CreatePDF(src=html, dest=pdf_buffer, encoding='utf-8', link_callback=link_callback)
@@ -62,13 +32,18 @@ def render_pdf(template, ctx, filename, request=None):
 
 
 # to save html as pdf in db
-def render_pdf_to_bytes(template, ctx):
+def render_pdf_to_bytes(template, ctx, request=None):
     """Generate PDF and return raw bytes (not HttpResponse)."""
     template = get_template(template)
-    html = template.render(ctx)
+    html = template.render(pdf_context(ctx), request)
 
     pdf_buffer = BytesIO()
-    pisa_status = pisa.CreatePDF(html, dest=pdf_buffer)
+    pisa_status = pisa.CreatePDF(
+        src=html,
+        dest=pdf_buffer,
+        encoding="utf-8",
+        link_callback=link_callback,
+    )
     if pisa_status.err:
         return None
     return pdf_buffer.getvalue()  # ✅ return bytes

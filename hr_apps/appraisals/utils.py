@@ -1,11 +1,10 @@
 from django.urls import reverse
 from django.template.loader import get_template
 from xhtml2pdf import pisa
+from core.pdf_utils import link_callback, pdf_context
 from io import BytesIO
 from django.core.mail import EmailMessage
 from django.conf import settings
-from django.contrib.staticfiles import finders
-import os
 
 
 def send_appraisal_email(request, appraisal, subject, recipient_email, file=None):
@@ -40,7 +39,7 @@ def send_appraisal_email(request, appraisal, subject, recipient_email, file=None
 
 def render_to_pdf(template_src, context_dict):
     template = get_template(template_src)
-    html = template.render(context_dict)
+    html = template.render(pdf_context(context_dict))
 
     result = BytesIO()
     pisa_status = pisa.CreatePDF(html, dest=result,
@@ -49,21 +48,3 @@ def render_to_pdf(template_src, context_dict):
     if not pisa_status.err:
         return result.getvalue()
     return None
-
-
-def link_callback(uri, rel):
-    if uri.startswith(settings.MEDIA_URL):
-        path = os.path.join(settings.MEDIA_ROOT, uri.replace(settings.MEDIA_URL, ""))
-    elif uri.startswith(settings.STATIC_URL):
-        relative_path = uri.replace(settings.STATIC_URL, "")
-        # finders.find() locates the file straight from each app's static/
-        # dir (works in dev, where `collectstatic` is rarely run) and falls
-        # back to STATIC_ROOT for a deployment that does run collectstatic.
-        path = finders.find(relative_path) or os.path.join(settings.STATIC_ROOT, relative_path)
-    else:
-        return uri
-
-    if not path or not os.path.isfile(path):
-        raise Exception(f"Media file not found: {path}")
-
-    return path

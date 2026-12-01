@@ -1,4 +1,6 @@
 from account.permissions import can_sign_without_conflict
+from core.delegation_models import Delegation
+from core.delegation_utils import can_perform
 
 
 def advance_workflow(obj, user):
@@ -34,12 +36,12 @@ def user_can_approve(user, obj):
         return False
 
     if obj.status == "submitted":
-        return user.groups.filter(name="Finance").exists()
+        return can_perform(user, Delegation.CHECK, lambda candidate: candidate.groups.filter(name="Finance").exists())[0]
 
     elif obj.status == "finance_review":
-        return user.groups.filter(name="Operations").exists()
+        return can_perform(user, Delegation.REVIEW, lambda candidate: candidate.groups.filter(name="Operations").exists())[0]
 
     elif obj.status == "operations_review":
-        return user.groups.filter(name="ED").exists()
+        return can_perform(user, Delegation.APPROVE, lambda candidate: candidate.groups.filter(name="ED").exists())[0]
 
     return False

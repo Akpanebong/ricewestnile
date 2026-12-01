@@ -26,6 +26,7 @@ urlpatterns = [
     path("audit/activity/", core_views.system_activity_log, name="system_activity_log"),
     path("asset/", include("assets.assetapp.urls")),
     path("notification/", include("notification.urls")),
+    path("delegation/", include("core.delegation_urls")),
     path("communication/", include("com_app.communication.urls")),
     path("media/", include("com_app.media_presence.urls")),
     path("hr/dashboard/", include("hr_apps.HRapp.urls")),

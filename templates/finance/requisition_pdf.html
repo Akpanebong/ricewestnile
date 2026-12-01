@@ -1,5 +1,4 @@
 {% load custom_tags %}
-{% load static %}
 <style>
 
 body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
@@ -22,9 +21,10 @@ body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
     font-weight: bold;
 }
 
-.table {
+    .table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
 }
 
 .table td, .table th {
@@ -33,7 +33,10 @@ body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
 }
 
 .signature {
-    margin-top: 40px;
+    margin: 0;
+    line-height: 1;
+    white-space: nowrap;
+    font-size: 10px;
 }
 
  /* FOOTER */
@@ -48,7 +51,9 @@ body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
     }
 
     img.signature {
-        height:20px;
+        height: 20px;
+        margin: 0;
+        vertical-align: middle;
     }
 
 </style>
@@ -57,7 +62,7 @@ body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
   <table style="width: 100%; border: none;">
     <tr>
        <td style="width: 30%; text-align: right;border: none;">
-        <img src="{% static 'images/ricewn.png' %}" style="width:200px;height:80px;">
+        <img src="{{ logo_url }}" alt="RICE West Nile logo" style="width:200px;height:80px;">
         </td>
       <td style="width: 70%; text-align: left; font-size: 12px;border: none;">
         P.O. Box 481 Arua - Uganda<br>
@@ -92,12 +97,12 @@ body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
 <table class="table">
     <thead>
 <tr>
-    <th>Activity Code</th>
-    <th>Program</th>
-    <th>Particulars</th>
-    <th>Qty</th>
-    <th>Unit</th>
-    <th>Total ({{ display_currency }})</th>
+    <th style="width: 15%;">Activity Code</th>
+    <th style="width: 13%;">Program</th>
+    <th style="width: 42%;">Particulars</th>
+    <th style="width: 8%;">Qty</th>
+    <th style="width: 13%;">Unit</th>
+    <th style="width: 15%;">Total ({{ display_currency }})</th>
 </tr>
     </thead>
     <tbody>
@@ -137,8 +142,20 @@ body { font-family: DejaVu Sans, sans-serif; font-size: 12px; }
 </div>
 
 <div class="signature">
-    APPROVED BY: {{ obj.approved_by|title  }} TITLE: {{ obj.approved_by.designation }} SIGN:
+    AUTHORIZED BY: {{ obj.approved_by|title  }} TITLE: {{ obj.approved_by.designation }} SIGN:
     {% if obj.approved_by.signature %}<img class="signature" src="{{ obj.approved_by.signature.path }}"/> {% else %}N/A{% endif %}
+    DATE: {{obj.created_at}}
+</div>
+
+<div class="signature">
+    RECEIVED BY: {{ obj.received_by|title }} TITLE: {{ obj.received_by.designation }} SIGN:
+    {% if obj.received_by.signature %}<img class="signature" src="{{ obj.received_by.signature.path }}"/> {% else %}N/A{% endif %}
+    DATE: {{obj.created_at}}
+</div>
+
+<div class="signature">
+    PAID / DISBURSED BY: {{ obj.paid_by|title }} TITLE: {{ obj.paid_by.designation }} SIGN:
+    {% if obj.paid_by.signature %}<img class="signature" src="{{ obj.paid_by.signature.path }}"/> {% else %}N/A{% endif %}
     DATE: {{obj.created_at}}
 </div>
 

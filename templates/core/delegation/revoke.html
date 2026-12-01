@@ -1,0 +1,3 @@
+{% extends "hr/base.html" %}
+{% block title %}Revoke Delegation{% endblock %}
+{% block content %}<div class="container py-4"><div class="card card-body"><h3>Revoke delegation?</h3><p>{{ delegation }}</p><form method="post">{% csrf_token %}<button class="btn btn-danger">Revoke</button> <a class="btn btn-light" href="{% url 'delegation:list' %}">Cancel</a></form></div></div>{% endblock %}

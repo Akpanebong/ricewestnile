@@ -23,6 +23,8 @@ class ApprovalStatus(models.TextChoices):
     ASSET_REVIEW = "assets_review", "Assets Review"
     OPERATIONS_REVIEW = "operations_review", "Operations Review"
     APPROVED = "approved", "Approved"
+    DISBURSED = "disbursed", "Disbursed"
+    RECEIVED = "received", "Received"
     REJECTED = "rejected", "Rejected"
 
 
@@ -57,6 +59,8 @@ class CashRequisition(ApprovalMixin):
     slug = models.SlugField(null=True, blank=True, unique=True, editable=False)
     currency = models.CharField(max_length=3, default=get_base_currency, help_text="The currency this requisition was actually raised in.")
     exchange_rate_used = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, help_text="Base-currency units per 1 unit of `currency`, as used to convert item costs at submission time.")
+    received_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="cash_requisitions_received")
+    paid_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="cash_requisitions_paid")
 
     def save(self, *args, **kwargs):
         if not self.slug:

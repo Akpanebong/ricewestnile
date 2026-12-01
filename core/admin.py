@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import CurrencyRate, Document,  Resource, SystemActivity
+from .models import CurrencyRate, Delegation, Document, OrganizationSettings, Resource, SystemActivity
 from .project_models import ActivityConceptNote, Project, ProjectActivity, ProjectBudget, ProjectDocument, ProjectSubmission, StakeholderUpdate, TeamMeeting
 
 class ProjectBudgetInline(admin.TabularInline):
@@ -45,6 +45,18 @@ class ActivityConceptNoteAdmin(admin.ModelAdmin):
 
 
 admin.site.register(CurrencyRate)
+
+
+@admin.register(Delegation)
+class DelegationAdmin(admin.ModelAdmin):
+    list_display = ("delegator", "delegate", "start_date", "end_date", "status")
+    list_filter = ("status", "start_date", "end_date")
+    search_fields = ("delegator__username", "delegate__username", "delegator__first_name", "delegate__first_name")
+@admin.register(OrganizationSettings)
+class OrganizationSettingsAdmin(admin.ModelAdmin):
+    list_display = ("base_currency", "logo", "updated_at", "updated_by")
+    readonly_fields = ("updated_at", "updated_by")
+
 admin.site.register(Document)
 admin.site.register(Resource)
 admin.site.register(SystemActivity)

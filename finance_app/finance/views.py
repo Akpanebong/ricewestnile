@@ -15,7 +15,7 @@ from account.models import Department
 from account.permissions import deny_signatory_conflict, signature_required
 from assets.assetapp.models import AssetMaintenance, Asset
 from core.project_models import Project, ProjectBudget
-from finance_app.finance.models import AccountingForm, AdminExpenseNote, CashRequisition, CashRequisitionItem, ApprovalLog, AccountingItem
+from finance_app.finance.models import AccountingForm, AdminExpenseNote, CashRequisition, CashRequisitionItem, ApprovalLog, AccountingItem, ApprovalStatus
 from openpyxl import Workbook
 from .utils.workflow import advance_workflow, user_can_approve
 from .utils.pdf import render_to_pdf
@@ -30,15 +30,32 @@ from .models import (
     FinancialCategory, FinancialTransaction, JournalEntry, JournalEntryLine,
 )
 from core.services import SUPPORTED_CURRENCIES, get_base_currency, convert_amount
-from .permissions import finance_editor_required, finance_requisition_required, is_finance_editor as _can_manage_chart_of_accounts
+from .permissions import finance_editor_required, is_finance_editor as _can_manage_chart_of_accounts
 from .exports import budget_xlsx, performance_xlsx, cashbook_xlsx, reconciliation_xlsx
+from core.delegation_models import Delegation
+from core.delegation_utils import can_act_for, can_perform
 
 
 @login_required(login_url="login")
 def dashboard(request):
     admin_expenses_qs = AdminExpenseNote.objects.select_related('department', 'project')
 
-    is_manager = has_group(request.user, "Operations") or has_group(request.user, "Finance")
+    # The Head of Assets needs the same organization-wide dashboard view as
+    # Finance and Operations: requisitions, admin expenses, and accounting
+    # records are shared workflow records, not personal records.
+    is_assets_head = bool(
+        getattr(request.user, "unit_id", None)
+        and request.user.unit.name.strip().casefold() == "assets"
+        and request.user.unit.head_id == request.user.pk
+    )
+    is_manager = (
+        request.user.is_superuser
+        or has_group(request.user, "Operations")
+        or has_group(request.user, "Finance")
+        # or has_group(request.user, "Assets")
+        # or has_group(request.user, "Head of Assets")
+        or is_assets_head
+    )
 
     # ✅ Base Querysets
     if is_manager:
@@ -106,7 +123,8 @@ def dashboard(request):
 
 @login_required(login_url="login")
 def budget_list(request):
-    return render(request, "finance/budget_list.html", {"budgets": FinanceBudget.objects.select_related("project", "created_by").all()})
+    return render(request, "finance/budget_list.html",
+                  {"budgets": FinanceBudget.objects.select_related("project", "created_by").all()})
 
 
 @login_required(login_url="login")
@@ -277,7 +295,7 @@ def export_reconciliation(request, pk): return reconciliation_xlsx(get_object_or
 
 
 @login_required(login_url="login")
-@finance_requisition_required
+# @finance_requisition_required
 @signature_required
 def create_cash_requisition(request):
     if request.method == "POST":
@@ -335,7 +353,7 @@ def create_cash_requisition(request):
 
 
 @login_required(login_url="login")
-@finance_requisition_required
+# @finance_requisition_required
 @signature_required
 def create_cash_requisition_from_procurement(request, req_pk):
     procurement_req = get_object_or_404(Requisition, pk=req_pk, status="Approved")
@@ -369,20 +387,49 @@ def requisition_list(request):
     return render(request, "finance/req_list.html", {"objects": qs})
 
 
+def _requisition_checker(obj, user):
+    """Enforce the checker for linked and standalone requisitions."""
+    admin_expense = getattr(obj, "admin_concept", None)
+    if admin_expense is not None:
+        return bool(admin_expense.approved_by_id and can_act_for(user, admin_expense.approved_by, Delegation.CHECK))
+
+    project = getattr(getattr(obj.procurement_requisition, "procurement", None), "project", None)
+    project_accountant = getattr(project, "project_accountant", None)
+    finance_ok, _ = can_perform(user, Delegation.CHECK, lambda candidate: has_group(candidate, "Finance"))
+    accountant_ok = bool(project_accountant and can_act_for(user, project_accountant, Delegation.CHECK))
+    return finance_ok or accountant_ok
+
+
+def _requisition_checker_label(obj):
+    if getattr(obj, "admin_concept", None) is not None:
+        return "the staff member who approved the linked admin expense"
+    return "Finance or the project accountant"
+
+
 @login_required(login_url="login")
 def requisition_detail(request, pk, slug):
-    obj = get_object_or_404(CashRequisition, pk=pk, slug=slug)
+    obj = get_object_or_404(
+        CashRequisition.objects.select_related(
+            "admin_concept__project",
+            "admin_concept__approved_by",
+            "procurement_requisition__procurement__project",
+        ),
+        pk=pk,
+        slug=slug,
+    )
+    admin_expense = getattr(obj, "admin_concept", None)
 
     return render(request, "finance/req_detail.html", {
         "obj": obj,
         "items": obj.items.all(),
         "accounting": obj.accountings if hasattr(obj, "accountings") else "",
-        "admin_expense": obj.admin_concept if hasattr(obj, "admin_concept") else "",
+        "admin_expense": admin_expense or "",
+        "can_check_requisition": _requisition_checker(obj, request.user),
     })
 
 
 @login_required(login_url="login")
-@finance_editor_required
+# @finance_editor_required
 @signature_required
 def submit_requisition(request, pk, slug):
     obj = get_object_or_404(CashRequisition, pk=pk,  slug=slug, created_by=request.user)
@@ -398,10 +445,19 @@ def submit_requisition(request, pk, slug):
 
 
 @login_required(login_url="login")
-@finance_editor_required
+@transaction.atomic
+# Approval is explicitly authorized per stage below: the admin-expense approver, then ED.
 @signature_required
 def approve_requisition(request, pk, slug):
-    obj = get_object_or_404(CashRequisition, pk=pk,  slug=slug)
+    obj = get_object_or_404(
+        CashRequisition.objects.select_for_update().select_related(
+            "admin_concept__project",
+            "admin_concept__approved_by",
+            "procurement_requisition__procurement__project",
+        ),
+        pk=pk,
+        slug=slug,
+    )
 
     if deny_signatory_conflict(
         request,
@@ -410,35 +466,124 @@ def approve_requisition(request, pk, slug):
     ):
         return redirect(reverse("finance:requisition_detail", kwargs={'pk': obj.pk, 'slug': obj.slug}))
 
-    if user_can_approve(request.user, obj):
-        advance_workflow(obj, request.user)
+    user = request.user
+    is_checker = _requisition_checker(obj, user)
+    transitioned = False
 
+    if obj.status == ApprovalStatus.SUBMITTED:
+        if not is_checker:
+            messages.warning(request, f"Only {_requisition_checker_label(obj)} can check this requisition.")
+        else:
+            obj.checked_by = user
+            obj.status = ApprovalStatus.OPERATIONS_REVIEW
+            obj.save(update_fields=["checked_by", "status"])
+            transitioned = True
+            messages.success(request, "Requisition checked and sent to the ED for authorization.")
+    elif obj.status == ApprovalStatus.OPERATIONS_REVIEW:
+        if not can_perform(user, Delegation.APPROVE, lambda candidate: has_group(candidate, "ED"))[0]:
+            messages.warning(request, "Only the ED can authorize this requisition.")
+        else:
+            obj.approved_by = user
+            obj.status = ApprovalStatus.APPROVED
+            obj.save(update_fields=["approved_by", "status"])
+            transitioned = True
+            messages.success(request, "Requisition authorized by the ED.")
     else:
-        messages.warning(request, "Unauthorized action")
-        return redirect(reverse("finance:requisition_detail", kwargs={'pk': obj.pk, 'slug': obj.slug}))
-
-    obj.save()
+        messages.warning(request, f"No approval is allowed at '{obj.status}' stage.")
 
     # AUDIT LOG
-    ApprovalLog.objects.create(
-        user=request.user,
-        action=f"Approved {obj.status}",
-        form_type="CashRequisition",
-        object_id=obj.id
-    )
+    if transitioned:
+        ApprovalLog.objects.create(
+            user=request.user,
+            action=f"Approved {obj.status}",
+            form_type="CashRequisition",
+            object_id=obj.id,
+        )
 
     return redirect(reverse("finance:requisition_detail", kwargs={'pk': obj.pk, 'slug': obj.slug}))
+
+
+@login_required(login_url="login")
+@transaction.atomic
+@signature_required
+def disburse_requisition(request, pk, slug):
+    obj = get_object_or_404(CashRequisition.objects.select_for_update(), pk=pk, slug=slug)
+    if request.method != "POST":
+        messages.error(request, "Disbursement must be submitted as a POST request.")
+    elif obj.status != ApprovalStatus.APPROVED:
+        messages.warning(request, "Only an ED-authorized requisition can be disbursed.")
+    elif not can_perform(request.user, Delegation.APPROVE, lambda candidate: _is_finance_staff(candidate))[0]:
+        messages.error(request, "Only Finance staff or an active Finance delegate can disburse this requisition.")
+    else:
+        obj.status = ApprovalStatus.DISBURSED
+        obj.paid_by = request.user
+        obj.save(update_fields=["status", "paid_by"])
+        messages.success(request, "Funds marked as paid/disbursed. The requester can now confirm receipt.")
+    return redirect(reverse("finance:requisition_detail", kwargs={"pk": obj.pk, "slug": obj.slug}))
+
+
+@login_required(login_url="login")
+@transaction.atomic
+@signature_required
+def receive_requisition(request, pk, slug):
+    obj = get_object_or_404(
+        CashRequisition.objects.select_for_update().prefetch_related("items"),
+        pk=pk,
+        slug=slug,
+    )
+    if request.method != "POST":
+        messages.error(request, "Receipt confirmation must be submitted as a POST request.")
+    elif obj.created_by_id != request.user.pk:
+        return HttpResponseForbidden()
+    elif obj.status != ApprovalStatus.DISBURSED:
+        messages.warning(request, "Only disbursed funds can be confirmed as received.")
+    else:
+        accounting, created = AccountingForm.objects.get_or_create(
+            requisition=obj,
+            defaults={
+                "created_by": request.user,
+                "donor_code": obj.donor_code,
+                "date_of_return": date.today(),
+                "description": f"Funds received for {obj.purpose}",
+                "currency": obj.currency,
+                "status": ApprovalStatus.SUBMITTED,
+            },
+        )
+        if created:
+            AccountingItem.objects.bulk_create([
+                AccountingItem(
+                    form=accounting,
+                    activity_code=item.activity_code,
+                    program_code=item.program_code,
+                    details=item.particulars,
+                    amount_received=item.total_cost,
+                    original_amount_received=(
+                        (item.original_unit_cost or item.unit_cost) * (item.quantity or 0)
+                    ),
+                )
+                for item in obj.items.all()
+            ])
+        obj.status = ApprovalStatus.RECEIVED
+        obj.received_by = request.user
+        obj.save(update_fields=["status", "received_by"])
+        messages.success(request, "Receipt recorded and the accounting form was saved.")
+    return redirect(reverse("finance:requisition_detail", kwargs={"pk": obj.pk, "slug": obj.slug}))
 
 
 @login_required(login_url="login")
 def requisition_pdf(request, pk, slug):
     obj = get_object_or_404(CashRequisition, pk=pk, slug=slug)
 
-    if obj.status != "approved":
+    if obj.status not in {
+        ApprovalStatus.APPROVED,
+        ApprovalStatus.DISBURSED,
+        ApprovalStatus.RECEIVED,
+    }:
         return HttpResponse("Not authorized", status=403)
     context = {
         "obj": obj,
         "request": request,
+        "display_currency": normalize_currency(obj.currency),
     }
 
     pdf = render_to_pdf("finance/requisition_pdf.html", context)
@@ -450,10 +595,18 @@ def requisition_pdf(request, pk, slug):
 
 
 @login_required(login_url="login")
-@finance_editor_required
+@transaction.atomic
 @signature_required
 def reject_requisition(request, pk, slug):
-    obj = get_object_or_404(CashRequisition, pk=pk,  slug=slug)
+    obj = get_object_or_404(
+        CashRequisition.objects.select_for_update().select_related(
+            "admin_concept__project",
+            "admin_concept__approved_by",
+            "procurement_requisition__procurement__project",
+        ),
+        pk=pk,
+        slug=slug,
+    )
 
     if deny_signatory_conflict(
         request,
@@ -469,9 +622,21 @@ def reject_requisition(request, pk, slug):
             messages.error(request, "Rejection reason is required.")
             return redirect(reverse("finance:requisition_detail", kwargs={'pk': obj.pk, 'slug': obj.slug}))
 
-        obj.status = "rejected"
+        user = request.user
+        is_checker = _requisition_checker(obj, user)
+        authorized = (
+            (obj.status == ApprovalStatus.SUBMITTED and is_checker)
+            or (obj.status == ApprovalStatus.OPERATIONS_REVIEW and can_perform(
+                user, Delegation.APPROVE, lambda candidate: has_group(candidate, "ED"),
+            )[0])
+        )
+        if not authorized:
+            messages.error(request, "You are not authorized to reject this requisition at its current stage.")
+            return redirect(reverse("finance:requisition_detail", kwargs={'pk': obj.pk, 'slug': obj.slug}))
+
+        obj.status = ApprovalStatus.REJECTED
         obj.reason_for_rejection = reason
-        obj.save()
+        obj.save(update_fields=["status", "reason_for_rejection"])
 
         ApprovalLog.objects.create(
             user=request.user,
@@ -485,7 +650,7 @@ def reject_requisition(request, pk, slug):
 
 @login_required(login_url="login")
 @transaction.atomic
-@finance_editor_required
+# @finance_editor_required
 @signature_required
 def save_accounting(request, slug=None, pk=None, req_slug=None, req_pk=None):
 
@@ -557,7 +722,7 @@ def save_accounting(request, slug=None, pk=None, req_slug=None, req_pk=None):
 
 
 @login_required(login_url="login")
-@finance_editor_required
+# @finance_editor_required
 @signature_required
 def approve_account_form(request, pk, slug):
     obj = get_object_or_404(AccountingForm, pk=pk,  slug=slug)
@@ -622,7 +787,9 @@ def accounting_pdf(request, pk, slug):
     pdf = render_to_pdf("finance/accounting_pdf.html",
                         {"obj": obj,
                          "total_received": total_received,
-                         "total_spent": total_spent, "request":request})
+                         "total_spent": total_spent,
+                         "request": request,
+                         "display_currency": normalize_currency(obj.currency)})
 
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="account_form_{obj.reference}.pdf"'
@@ -631,11 +798,13 @@ def accounting_pdf(request, pk, slug):
 
 
 @login_required(login_url="login")
-@finance_editor_required
+# @finance_editor_required
 @signature_required
 def create_admin_expense(request, slug, pk):
     cash_req = get_object_or_404(CashRequisition, slug=slug, pk=pk)
     if request.method == "POST":
+        currency = normalize_currency(request.POST.get("currency") or cash_req.currency)
+        original_proposed_budget = request.POST.get("proposed_budget") or 0
         obj = AdminExpenseNote.objects.create(
             cash_req=cash_req,
             department_id=request.POST.get("department"),
@@ -646,10 +815,12 @@ def create_admin_expense(request, slug, pk):
             location=request.POST.get("location"),
             objectives=request.POST.get("objectives"),
             expected_outputs=request.POST.get("expected_outputs"),
-            proposed_budget=user_amount_to_ugx(request.POST.get("proposed_budget") or 0, request),
+            proposed_budget=convert_amount(original_proposed_budget, currency, get_base_currency()),
             service_providers=request.POST.get("service_providers"),
             created_by=request.user,
             status="draft",
+            currency=currency,
+            original_proposed_budget=original_proposed_budget,
         )
         return redirect(reverse("finance:admin_expense_detail", kwargs={"pk": obj.pk, "slug": obj.slug}))
 
@@ -657,7 +828,10 @@ def create_admin_expense(request, slug, pk):
                   {
                       "cash_req": cash_req,
                       "departments": Department.objects.all(),
-                      "projects": Project.objects.all()}
+                      "projects": Project.objects.all(),
+                      "currency_options": [{"code": c, "label": CURRENCY_LABELS[c]} for c in SUPPORTED_CURRENCIES],
+                      "display_currency": normalize_currency(cash_req.currency),
+                  }
                   )
 
 
@@ -669,7 +843,7 @@ def admin_expense_detail(request, pk, slug):
 
 
 @login_required(login_url="login")
-@finance_editor_required
+# @finance_editor_required
 @signature_required
 def submit_admin_expense(request, pk, slug):
     obj = get_object_or_404(AdminExpenseNote, pk=pk,  slug=slug)
@@ -684,16 +858,35 @@ def submit_admin_expense(request, pk, slug):
 
 
 @login_required(login_url="login")
-@finance_editor_required
+@transaction.atomic
+# @finance_editor_required
 @signature_required
 def approve_admin_expense(request, pk, slug):
-    obj = get_object_or_404(AdminExpenseNote, pk=pk, slug=slug)
+    obj = get_object_or_404(
+        AdminExpenseNote.objects.select_for_update(),
+        pk=pk,
+        slug=slug,
+    )
 
     user = request.user
 
-    is_assets = has_group(user, 'Assets')
-    is_operations = has_group(user, 'Operations')
-    is_finance = has_group(user, 'Finance')
+    def is_assets_head(candidate):
+        is_unit_head = bool(
+            getattr(candidate, "unit_id", None)
+            and candidate.unit.name.strip().casefold() == "assets"
+            and candidate.unit.head_id == candidate.pk
+        )
+        return has_group(candidate, "Head of Assets") or is_unit_head
+
+    is_assets, _ = can_perform(user, Delegation.REVIEW, is_assets_head)
+    is_finance, _ = can_perform(user, Delegation.APPROVE, lambda candidate: has_group(candidate, "Finance"))
+
+    # Admin expenses have only two approval stages: Assets Head review,
+    # followed by Finance approval. ED is not part of this workflow.
+    approval_steps = {
+        ApprovalStatus.SUBMITTED: (is_assets, ApprovalStatus.FINANCE_REVIEW, "Assets Head"),
+        ApprovalStatus.FINANCE_REVIEW: (is_finance, ApprovalStatus.APPROVED, "Finance"),
+    }
 
     if request.method == "POST":
 
@@ -704,29 +897,46 @@ def approve_admin_expense(request, pk, slug):
         ):
             return redirect(reverse("finance:admin_expense_detail", kwargs={"pk": obj.pk, "slug": obj.slug}))
 
-        # STEP 1: Initial review (any department)
-        if obj.status == "submitted":
-            if is_assets or is_operations or is_finance:
-                obj.status = "under_review"
-                obj.reviewed_by = user
-                obj.save()
-                messages.success(request, "Expense moved to review stage.")
-            else:
-                messages.error(request, "You are not authorized to review this expense.")
+        action = (request.POST.get("action") or "approve").strip().lower()
 
-        # STEP 2: Final approval (Finance or Operations only)
-        elif obj.status == "under_review" and obj.reviewed_by != user:
-            if is_finance or is_operations:
-                obj.status = "approved"
-                obj.approved_by = user
-                obj.save()
-                messages.success(request, "Expense approved successfully.")
+        if action == "reject":
+            reason = (request.POST.get("reason") or "").strip()
+            step = approval_steps.get(obj.status)
+            if not step:
+                messages.warning(request, f"No rejection is allowed at '{obj.status}' stage.")
+            elif not step[0]:
+                messages.error(request, f"Only {step[2]} can reject this expense at this stage.")
+            elif not reason:
+                messages.error(request, "Rejection reason is required.")
             else:
-                messages.error(request, "Only Finance or Operations can approve.")
-
+                obj.status = ApprovalStatus.REJECTED
+                obj.reason_for_rejection = reason
+                obj.save(update_fields=["status", "reason_for_rejection"])
+                messages.success(request, "Expense rejected.")
+        elif action == "approve":
+            step = approval_steps.get(obj.status)
+            if not step:
+                messages.warning(request, f"No approval is allowed at '{obj.status}' stage.")
+            else:
+                authorized, next_status, role_name = step
+                if not authorized:
+                    messages.error(request, f"Only {role_name} can approve this expense at this stage.")
+                elif user in {obj.created_by, obj.checked_by, obj.reviewed_by, obj.approved_by}:
+                    messages.error(request, "A previous signatory cannot approve this expense again.")
+                else:
+                    obj.status = next_status
+                    signer_field = {
+                        ApprovalStatus.FINANCE_REVIEW: "reviewed_by",
+                        ApprovalStatus.APPROVED: "approved_by",
+                    }.get(next_status)
+                    update_fields = ["status"]
+                    if signer_field:
+                        setattr(obj, signer_field, user)
+                        update_fields.append(signer_field)
+                    obj.save(update_fields=update_fields)
+                    messages.success(request, "Expense approved and moved to the next review stage.")
         else:
-            messages.warning(request, f"No action allowed at '{obj.status}' stage."
-                                      f" Confirm you checked the linked requisition else won't be allowed to approve.")
+            messages.error(request, "Invalid approval action.")
     else:
         messages.error(request, "Invalid request method.")
         return redirect(reverse("finance:admin_expense_detail", kwargs={"pk": obj.pk, "slug": obj.slug}))
@@ -739,7 +949,10 @@ def admin_expense_pdf(request, pk, slug):
 
     if obj.status != "approved":
         return HttpResponse("Not authorized", status=403)
-    pdf = render_to_pdf("finance/admin_expense_pdf.html", {"obj": obj, 'request':request})
+    pdf = render_to_pdf(
+        "finance/admin_expense_pdf.html",
+        {"obj": obj, "request": request},
+    )
 
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="admin_expense_note_{obj.id}.pdf"'

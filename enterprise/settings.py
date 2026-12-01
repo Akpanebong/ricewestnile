@@ -116,6 +116,7 @@ TEMPLATES = [
                 "enterprise.context_processors.active_system_ui",
                 "enterprise.context_processors.forum_activity",
                 "core.context_processors.currency_context",
+                "core.context_processors.organization_context",
                 "core.context_processors.global_dashboard",
                 "hr_apps.HRapp.context_processors.event_profile",
                 "com_app.communication.context_processors.focus_areas",

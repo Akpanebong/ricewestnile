@@ -7,7 +7,7 @@ from .models import (Profile, Department, ExitProcessStep, ExitProcess, Unit, Pr
 class ProfileAdmin(UserAdmin):
     model = Profile
     list_display = ('username', 'email', 'first_name', 'last_name', 'program_area', 'profile_type',
-                    'department', 'is_staff', 'status')
+                    'department', 'unit', 'is_staff', 'status')
     fieldsets = UserAdmin.fieldsets + (
         (None, {'fields': ('program_area', 'profile_type', 'title', 'designation', 'phone', 'address', 'device_hash',
                            'department',  'unit', 'status', 'is_CMT', 'can_review', 'signature')}),)
