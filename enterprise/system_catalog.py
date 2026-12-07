@@ -1,4 +1,7 @@
 
+from account.permissions import is_ed_or_system_admin
+
+
 SYSTEMS = [
     {
         "key": "hr",
@@ -65,8 +68,7 @@ def can_view_governance(user):
         user
         and user.is_authenticated
         and (
-            user.is_superuser
-            or user.groups.filter(name__iexact="ED").exists()
+            is_ed_or_system_admin(user)
             or user.groups.filter(name__iexact="Governance").exists()
         )
     )

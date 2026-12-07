@@ -18,6 +18,7 @@ from django.views.generic import CreateView, DetailView, ListView, TemplateView,
 
 from account.templatetags.custom_tags import has_group
 from account.utils import MealTeamAccessMixin, meal_team_required, superuser_required
+from account.permissions import is_system_admin
 from mne.monitoring.models import Indicator, Location, Output, Project, StrategicObjective
 
 from .forms import LocationForm, ProjectForm, ResourceForm
@@ -120,7 +121,7 @@ def currency_settings(request):
             return redirect(reverse("currency_settings"))
 
         if action == "base_currency":
-            if not request.user.is_superuser:
+            if not (request.user.is_superuser or is_system_admin(request.user)):
                 messages.error(request, "Only a system administrator can change the organization's base currency.")
                 return redirect(reverse("currency_settings"))
 

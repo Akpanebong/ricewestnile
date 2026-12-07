@@ -10,12 +10,26 @@ from django.utils import timezone
 from hr_apps.HRapp.templatetags.group_tags import has_group
 
 
+def is_system_admin(user) -> bool:
+    """Return whether the profile is assigned the application-wide admin role."""
+    return bool(
+        user
+        and getattr(user, "is_authenticated", True)
+        and getattr(user, "profile_type", None) == "System admin"
+    )
+
+
+def is_ed_or_system_admin(user) -> bool:
+    """Return whether a user has ED-level application control."""
+    return bool(user and (user.is_superuser or is_system_admin(user) or has_group(user, "ED")))
+
+
 def is_hr(user) -> bool:
-    return bool(user and (user.is_superuser or has_group(user, "HR")))
+    return bool(user and (user.is_superuser or is_system_admin(user) or has_group(user, "HR")))
 
 
 def is_cmt(user) -> bool:
-    return bool(user and (user.is_superuser or getattr(user, "is_CMT", False)))
+    return bool(user and (user.is_superuser or is_system_admin(user) or getattr(user, "is_CMT", False)))
 
 
 def has_uploaded_signature(user) -> bool:
@@ -101,7 +115,7 @@ def can_update_or_edit(user) -> bool:
     """Return whether a user may use an update/edit endpoint."""
     if not user or not user.is_authenticated:
         return False
-    if user.is_superuser or has_group(user, "ED"):
+    if is_ed_or_system_admin(user):
         return True
 
     if not user.groups.filter(
@@ -131,7 +145,7 @@ def can_delete_or_trash(user) -> bool:
     return bool(
         user
         and user.is_authenticated
-        and (user.is_superuser or has_group(user, "ED"))
+        and is_ed_or_system_admin(user)
     )
 
 
@@ -173,5 +187,5 @@ def revoke_edit_access(user):
 
 def consume_edit_access(user):
     """Consume temporary Edit access after a successful write action."""
-    if user and user.is_authenticated and not user.is_superuser and not has_group(user, "ED"):
+    if user and user.is_authenticated and not is_ed_or_system_admin(user):
         revoke_edit_access(user)

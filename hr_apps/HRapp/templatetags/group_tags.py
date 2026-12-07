@@ -8,4 +8,6 @@ def has_group(user, group_name):
         return False
     if getattr(user, 'is_superuser', False):
         return True
+    if group_name == "ED" and getattr(user, "profile_type", None) == "System admin":
+        return True
     return user.groups.filter(name=group_name).exists()

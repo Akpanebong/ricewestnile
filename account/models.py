@@ -35,6 +35,8 @@ PROFILE_TYPE = [
     ("Volunteer", "Volunteer"),
     ("Intern", "Intern"),
     ("Community Structure", "Community Structure"),
+    ("System admin", "System admin"),
+    ("Other", "Other")
 ]
 
 

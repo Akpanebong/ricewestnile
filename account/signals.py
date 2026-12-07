@@ -40,6 +40,7 @@ def cache_previous_profile_assignments(sender, instance, **kwargs):
     instance._previous_unit_name = getattr(previous.unit, "name", None)
     instance._previous_project_name = getattr(previous.project, "name", None)
     instance._previous_program_area_name = getattr(previous.program_area, "name", None)
+    instance._previous_profile_type = previous.profile_type
 
 
 @receiver(m2m_changed, sender=Profile.groups.through)

@@ -38,6 +38,9 @@ def _managed_group_names(profile):
     if getattr(profile, "_previous_project_name", None):
         names.add(profile._previous_project_name)
 
+    if profile.profile_type == "System admin" or getattr(profile, "_previous_profile_type", None) == "System admin":
+        names.add("ED")
+
     return names
 
 
@@ -68,6 +71,11 @@ def sync_profile_groups(profile):
             desired_names.add("REVIEW")
         if profile.is_CMT:
             desired_names.add("CMT")
+        if profile.profile_type == "System admin":
+            # System admins inherit the ED approval/control role throughout
+            # the application. Keeping this as a synchronized group means
+            # existing ED checks continue to work consistently.
+            desired_names.add("ED")
 
         managed_names = _managed_group_names(profile)
         desired_groups = {

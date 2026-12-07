@@ -1,4 +1,5 @@
 from .system_catalog import can_view_governance, visible_systems
+from account.permissions import is_ed_or_system_admin
 from django.utils import timezone
 from django.urls import reverse
 
@@ -45,14 +46,13 @@ def active_system_ui(request):
         "governance_can_manage": bool(
             getattr(request, "user", None)
             and request.user.is_authenticated
-            and (request.user.is_superuser or request.user.groups.filter(name__iexact="ED").exists())
+            and is_ed_or_system_admin(request.user)
         ),
         "governance_can_create": bool(
             getattr(request, "user", None)
             and request.user.is_authenticated
             and (
-                request.user.is_superuser
-                or request.user.groups.filter(name__iexact="ED").exists()
+                is_ed_or_system_admin(request.user)
                 or request.user.groups.filter(name__iexact="Governance").exists()
             )
         ),

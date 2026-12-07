@@ -17,7 +17,8 @@ def meal_team_required(allow_superuser=True, allow_other_departments=False):
     def check(user):
         if not user.is_authenticated:
             return False
-        if allow_superuser and user.is_superuser:
+        from .permissions import is_system_admin
+        if allow_superuser and (user.is_superuser or is_system_admin(user)):
             return True
         if user.groups.filter(name="MEAL").exists():
             return True
@@ -34,7 +35,8 @@ class MealTeamAccessMixin:
         user = request.user
         if not user.is_authenticated:
             raise PermissionDenied("You must be logged in.")
-        if self.allow_superuser and user.is_superuser:
+        from .permissions import is_system_admin
+        if self.allow_superuser and (user.is_superuser or is_system_admin(user)):
             return super().dispatch(request, *args, **kwargs)
         if user.groups.filter(name="MEAL").exists():
             return super().dispatch(request, *args, **kwargs)
@@ -48,7 +50,8 @@ def superuser_required(view_func):
     def _wrapped_view(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return redirect("login")
-        if not request.user.is_superuser:
+        from .permissions import is_system_admin
+        if not (request.user.is_superuser or is_system_admin(request.user)):
             url_name = getattr(getattr(request, "resolver_match", None), "url_name", "") or ""
             is_edit_route = any(action in url_name.lower() for action in ("update", "edit", "delete", "trash"))
             from .permissions import can_edit_or_delete
@@ -64,6 +67,7 @@ class SuperuserRequiredMixin:
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
             raise PermissionDenied("Login required.")
-        if not request.user.is_superuser:
+        from .permissions import is_system_admin
+        if not (request.user.is_superuser or is_system_admin(request.user)):
             raise PermissionDenied("Only MEAL Admin can access this page.")
         return super().dispatch(request, *args, **kwargs)
