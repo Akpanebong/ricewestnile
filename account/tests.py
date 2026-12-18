@@ -63,6 +63,20 @@ class ProfileModelTests(TestCase):
         self.assertFalse(profile.groups.filter(name__in=["REVIEW", "CMT"]).exists())
 
 
+class ProfileListTests(TestCase):
+    def test_profiles_without_employee_records_render_without_appraisal_url_error(self):
+        admin = Profile.objects.create_superuser(
+            username="profile-admin", password="pw", email="admin@example.com"
+        )
+        Profile.objects.create_user(username="directory-user", password="pw")
+
+        self.client.login(username="profile-admin", password="pw")
+        response = self.client.get(reverse("profile_list"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "directory-user")
+
+
 class ExitProcessModelTests(TestCase):
     def setUp(self):
         self.staff = Profile.objects.create_user(username="leaving", password="pw")

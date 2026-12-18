@@ -124,15 +124,19 @@
                             <!-- NAME -->
                             <td class="fw-semibold" data-label="Full Name">
                                 {% if data_type == 'profiles' %}
-                                    {% if request.user.employee == obj.employee.supervised_by %}
-                                    <a href="{% url 'create_appraisal' obj.employee.pk %}" class="text-decoration-none text-dark">
-                                        {{ obj }}
-                                        <div class="small text-success">Send Appraisal</div>
-                                    </a>
+                                    {% if obj.employee %}
+                                        {% if request.user.employee and obj.employee.supervised_by and request.user.employee == obj.employee.supervised_by %}
+                                        <a href="{% url 'create_appraisal' obj.employee.pk %}" class="text-decoration-none text-dark">
+                                            {{ obj }}
+                                            <div class="small text-success">Send Appraisal</div>
+                                        </a>
+                                        {% else %}
+                                            {{ obj }}
+                                        {% endif %}
                                     {% else %}
                                         {{ obj }}
                                     {% endif %}
-                                {% elif request.user.employee == obj.supervised_by %}
+                                {% elif request.user.employee and obj.supervised_by and request.user.employee == obj.supervised_by %}
                                 <a href="{% url 'create_appraisal' obj.pk %}" class="text-decoration-none text-dark">
                                     {{ obj }}
                                     <div class="small text-success">Send Appraisal</div>
@@ -208,7 +212,7 @@
                             <!-- INTERNSHIP / OTHERS -->
                             <td class="fw-semibold" data-label="Name">
 
-                            {% if request.user.employee == obj.supervised_by %}
+                            {% if request.user.employee and obj.supervised_by and request.user.employee == obj.supervised_by %}
                                 <a href="{% url 'create_appraisal' obj.pk %}" class="text-decoration-none text-dark">
                                     {{ obj }}
                                     <div class="small text-success">Send Appraisal</div>
