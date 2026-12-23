@@ -1,7 +1,7 @@
 from django import forms
 from django.forms import inlineformset_factory
 
-from .models import DataEntry, StrategicObjective, StrategicObjectiveIndicator, Indicator, Output
+from .models import DataEntry, StrategicObjective, StrategicObjectiveIndicator, Indicator, IndicatorAnnualTarget, Output
 
 
 class StrategicObjectiveIndicatorForm(forms.ModelForm):
@@ -16,7 +16,7 @@ class DataEntryForm(forms.ModelForm):
     class Meta:
         model = DataEntry
         fields = [
-            'indicator', 'project', 'location', 'program_area', 'donor', 'year', 'month', 'sex', 'status',
+            'project', 'location', 'program_area', 'donor', 'year', 'month', 'sex', 'status',
             'pwd', 'pwd_nationals', 'pwd_refugees', 'pwd_national_males', 'pwd_refugee_males',
             'pwd_national_females', 'pwd_refugee_females', 'enterprise_type',
             'no_of_enterprise', 'no_of_group_reached', 'no_of_group_members',
@@ -78,6 +78,25 @@ class IndicatorForm(forms.ModelForm):
         widgets = {
             "target": forms.NumberInput(attrs={"step": "any", "min": "0"}),
         }
+
+
+class IndicatorAnnualTargetForm(forms.ModelForm):
+    class Meta:
+        model = IndicatorAnnualTarget
+        fields = ["year", "target"]
+        widgets = {
+            "year": forms.NumberInput(attrs={"class": "form-control", "min": 1900, "max": 2200}),
+            "target": forms.NumberInput(attrs={"class": "form-control", "step": "any", "min": "0"}),
+        }
+
+
+IndicatorAnnualTargetFormSet = inlineformset_factory(
+    Indicator,
+    IndicatorAnnualTarget,
+    form=IndicatorAnnualTargetForm,
+    extra=1,
+    can_delete=True,
+)
 
 
 class StrategicObjectiveForm(forms.ModelForm):

@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import StrategicObjective, StrategicObjectiveIndicator, Output, Indicator, Project, Location, DataEntry, CoreProgram
+from .models import (
+    StrategicObjective, StrategicObjectiveIndicator, Output, Indicator,
+    IndicatorAnnualTarget, Project, Location, DataEntry, CoreProgram,
+)
 
 
 @admin.register(StrategicObjective)
@@ -23,6 +26,12 @@ class OutputAdmin(admin.ModelAdmin):
 class IndicatorAdmin(admin.ModelAdmin):
     list_display = ('code','name','output')
     list_filter = ('output__so', 'output')
+
+
+@admin.register(IndicatorAnnualTarget)
+class IndicatorAnnualTargetAdmin(admin.ModelAdmin):
+    list_display = ('year', 'target', 'indicator', 'strategic_objective_indicator')
+    list_filter = ('year',)
 
 
 

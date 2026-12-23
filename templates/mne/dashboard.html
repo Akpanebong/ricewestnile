@@ -124,6 +124,36 @@
     {% endfor %}
   </div>
 
+  <div class="row g-3 mb-3">
+    <div class="col-md-4">
+      <div class="card h-100 border-success">
+        <div class="card-body">
+          <div class="text-muted small">Annual target ({{ selected_year_label }})</div>
+          <div class="fs-3 fw-semibold text-success">{{ annual_target|floatformat:-2 }}</div>
+          <div class="small text-muted">Imported indicator targets</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card h-100 border-primary">
+        <div class="card-body">
+          <div class="text-muted small">Actual achieved ({{ selected_year_label }})</div>
+          <div class="fs-3 fw-semibold text-primary">{{ actual_value|floatformat:-2 }}</div>
+          <div class="small text-muted">Captured indicator values</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card h-100 border-warning">
+        <div class="card-body">
+          <div class="text-muted small">Target achievement</div>
+          <div class="fs-3 fw-semibold text-warning">{{ target_achievement|floatformat:1 }}%</div>
+          <div class="small text-muted">Actual achieved ÷ annual target</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="row g-3">
     <div class="col-xl-6">
       <div class="card h-100">
@@ -350,9 +380,8 @@ async function updateAllCharts(){
 }
 
 function applyDashboardFilters(){
-  updateAllCharts()
   const params = new URLSearchParams(getFilters())
-  history.replaceState(null, '', `${window.location.pathname}?${params}`)
+  window.location.assign(`${window.location.pathname}?${params}`)
 }
 
 function resetDashboardFilters(){
@@ -360,8 +389,7 @@ function resetDashboardFilters(){
     const el = document.getElementById(id)
     if(el) el.value = ''
   })
-  updateAllCharts()
-  history.replaceState(null, '', window.location.pathname)
+  window.location.assign(window.location.pathname)
 }
 
 function exportDashboardExcel(){

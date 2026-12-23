@@ -640,6 +640,24 @@
 
     </div>
 
+    <div class="px-3 pb-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-sm-4 col-md-3 col-lg-2">
+                <label for="entryYearFilter" class="form-label small fw-semibold">Filter by year</label>
+                <select id="entryYearFilter" name="year" class="form-select form-control">
+                    <option value="">All years</option>
+                    {% for year in entry_years %}
+                    <option value="{{ year }}" {% if selected_entry_year == year %}selected{% endif %}>{{ year }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-success">Apply</button>
+                {% if selected_entry_year %}<a href="{% url 'monitoring:data_entry_list' %}" class="btn btn-outline-secondary">Reset</a>{% endif %}
+            </div>
+        </form>
+    </div>
+
 
     <!-- Table -->
 
@@ -661,7 +679,7 @@
                     </th>
 
                     <th class="text-end">
-                        Target
+                        Target (entry year)
                     </th>
 
                     <th class="text-end">
@@ -744,8 +762,8 @@
                     <!-- Target -->
 
                     <td class="text-end">
-                        {% if e.indicator.target is not None %}
-                            <span class="fw-semibold">{{ e.indicator.target|floatformat:-2 }}</span>
+                        {% if e.year_target is not None %}
+                            <span class="fw-semibold">{{ e.year_target|floatformat:-2 }}</span>
                         {% else %}
                             <span class="text-muted">-</span>
                         {% endif %}

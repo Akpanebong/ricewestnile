@@ -43,6 +43,9 @@ class StrategicObjectiveIndicator(models.Model):
     )
     code = models.CharField(max_length=50, editable=False)
     indicator = models.TextField()
+    means_of_verification = models.TextField(blank=True)
+    assumptions = models.TextField(blank=True)
+    target = models.FloatField(null=True, blank=True, help_text='Total target value')
 
     class Meta:
         ordering = ['id']
@@ -92,6 +95,8 @@ class Indicator(models.Model):
     code = models.CharField(max_length=50, help_text='E.g: 1.1.1', unique=True)  # e.g. '1.1.1'
     name = models.CharField(max_length=400)
     description = models.TextField(blank=True)
+    means_of_verification = models.TextField(blank=True)
+    assumptions = models.TextField(blank=True)
     unit_of_measure = models.CharField(max_length=100, blank=True)
     target = models.FloatField(null=True, blank=True, help_text='Target value')
     slug = models.SlugField(unique=True, blank=True, editable=False)
@@ -106,6 +111,44 @@ class Indicator(models.Model):
 
     def __str__(self):
         return f"{self.code} - {self.name}"
+
+
+class IndicatorAnnualTarget(models.Model):
+    """A five-year (or other multi-year) target attached to either indicator level."""
+
+    indicator = models.ForeignKey(
+        Indicator, related_name='annual_targets', on_delete=models.CASCADE,
+        null=True, blank=True,
+    )
+    strategic_objective_indicator = models.ForeignKey(
+        StrategicObjectiveIndicator, related_name='annual_targets',
+        on_delete=models.CASCADE, null=True, blank=True,
+    )
+    year = models.PositiveIntegerField()
+    target = models.FloatField()
+
+    class Meta:
+        ordering = ['year']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(indicator__isnull=False) & models.Q(strategic_objective_indicator__isnull=True))
+                    | (models.Q(indicator__isnull=True) & models.Q(strategic_objective_indicator__isnull=False))
+                ),
+                name='annual_target_exactly_one_indicator',
+            ),
+            models.UniqueConstraint(
+                fields=['indicator', 'year'], name='unique_indicator_annual_target'
+            ),
+            models.UniqueConstraint(
+                fields=['strategic_objective_indicator', 'year'],
+                name='unique_so_indicator_annual_target',
+            ),
+        ]
+
+    def __str__(self):
+        owner = self.indicator or self.strategic_objective_indicator
+        return f"{owner} | {self.year} | {self.target}"
 
 
 

@@ -558,11 +558,24 @@
         </div>
 
 
+        <div class="d-flex flex-wrap align-items-center gap-2">
+
+        <form method="post" action="{% url 'monitoring:import_strategic_plan' %}" enctype="multipart/form-data" class="d-flex align-items-center gap-2">
+            {% csrf_token %}
+            <label for="strategic-plan-file" class="btn btn-outline-success btn-sm mb-0">
+                <i class="fa fa-upload me-1"></i> Import MEAL Framework
+            </label>
+            <input id="strategic-plan-file" name="strategic_plan_file" type="file" accept=".docx" class="d-none">
+            <button type="submit" class="btn btn-success btn-sm">Import</button>
+        </form>
+
         <div class="so-status">
 
             <span class="so-status-dot"></span>
 
             M&E Framework
+
+        </div>
 
         </div>
 

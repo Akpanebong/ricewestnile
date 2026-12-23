@@ -18,6 +18,7 @@ urlpatterns = [
     path("so/<int:pk>/<slug:slug>/", views.so_detail, name="so_detail"),
     path("so/", views.SoListView.as_view(), name="so_list"),
     path("create/so/", views.create_so, name="create_so"),
+    path("import/strategic-plan/", views.import_strategic_plan_view, name="import_strategic_plan"),
     path("update/<int:pk>/<slug:slug>/so/", views.update_so, name="update_so"),
     path("trash/<int:pk>/<slug:slug>/so/", views.trash_so, name="trash_so"),
     path("create/<int:so_id>/output/", views.create_output, name="create_output"),

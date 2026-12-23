@@ -973,6 +973,33 @@
                     </div>
 
 
+                    <div class="if-section">
+                        <div class="if-section-heading">
+                            <span class="if-section-icon"><i class="fa fa-calendar"></i></span>
+                            Annual Target Breakdown
+                        </div>
+                        <p class="text-muted small">Enter one target for each reporting year. The Target field above remains the overall total.</p>
+                        {{ target_formset.management_form }}
+                        <div id="annual-target-forms">
+                            {% for target_form in target_formset %}
+                                <div class="row g-2 align-items-end annual-target-row mb-2">
+                                    {{ target_form.id }}
+                                    <div class="col-md-5"><label class="if-label">Year</label>{{ target_form.year }}{% for error in target_form.year.errors %}<div class="if-error">{{ error }}</div>{% endfor %}</div>
+                                    <div class="col-md-5"><label class="if-label">Target</label>{{ target_form.target }}{% for error in target_form.target.errors %}<div class="if-error">{{ error }}</div>{% endfor %}</div>
+                                    <div class="col-md-2">{% if target_form.DELETE %}{{ target_form.DELETE }}<button type="button" class="btn btn-outline-danger btn-sm remove-annual-target">Remove</button>{% endif %}</div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <div id="annual-target-empty-form" class="d-none">
+                            <div class="row g-2 align-items-end annual-target-row mb-2">
+                                <div class="col-md-5"><label class="if-label">Year</label>{{ target_formset.empty_form.year }}</div>
+                                <div class="col-md-5"><label class="if-label">Target</label>{{ target_formset.empty_form.target }}</div>
+                                <div class="col-md-2"><button type="button" class="btn btn-outline-danger btn-sm remove-annual-target">Remove</button></div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-success btn-sm" id="add-annual-target"><i class="fa fa-plus me-1"></i>Add year</button>
+                    </div>
+
                     <!-- =====================================
                          INDICATOR NAME
                     ====================================== -->
@@ -1345,6 +1372,25 @@
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+
+    const addAnnualTarget = document.getElementById("add-annual-target");
+    const annualTargetForms = document.getElementById("annual-target-forms");
+    const annualTargetTotal = document.getElementById("id_annual_targets-TOTAL_FORMS");
+    const annualTargetEmpty = document.getElementById("annual-target-empty-form");
+    if (addAnnualTarget && annualTargetForms && annualTargetTotal && annualTargetEmpty) {
+        addAnnualTarget.addEventListener("click", function () {
+            const index = Number(annualTargetTotal.value);
+            annualTargetForms.insertAdjacentHTML("beforeend", annualTargetEmpty.innerHTML.replaceAll("__prefix__", index));
+            annualTargetTotal.value = index + 1;
+        });
+        annualTargetForms.addEventListener("click", function (event) {
+            if (!event.target.classList.contains("remove-annual-target")) return;
+            const row = event.target.closest(".annual-target-row");
+            const deleteInput = row.querySelector("input[name$='-DELETE']");
+            if (deleteInput) { deleteInput.checked = true; row.classList.add("d-none"); }
+            else row.remove();
+        });
+    }
 
     /* =========================================================
        DESCRIPTION CHARACTER COUNTER

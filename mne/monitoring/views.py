@@ -5,15 +5,20 @@ from django.views.generic import ListView
 from account.utils import MealTeamAccessMixin
 from .forms import DataEntryForm
 import csv, io
+from django.db import transaction
 from django.db.models import Min, Max, Count, Sum, Q
 from django.contrib import messages
 from django.urls import reverse
 from .utils import apply_filters, generate_excel_from_queryset, generate_pdf_from_queryset
-from .models import StrategicObjective, Output, Indicator, DataEntry, Project, Location, CoreProgram
+from .models import StrategicObjective, Output, Indicator, IndicatorAnnualTarget, DataEntry, Project, Location, CoreProgram
 from django.utils.timezone import now
 from django.db.models.functions import Coalesce
 from account.utils import superuser_required, meal_team_required
-from .forms import IndicatorForm, OutputForm, StrategicObjectiveForm, StrategicObjectiveIndicatorFormSet
+from .forms import (
+    IndicatorForm, IndicatorAnnualTargetFormSet, OutputForm,
+    StrategicObjectiveForm, StrategicObjectiveIndicatorFormSet,
+)
+from .strategic_plan_import import import_strategic_plan
 
 QUARTERS = [
     ("1", "Q1 (Jan-Mar)"),
@@ -50,7 +55,9 @@ def _monitoring_route(request, name):
 
 def _dashboard_params(request):
     params = request.GET.copy()
-    if not params.get("year"):
+    # No year parameter means the default reporting year. An explicit blank
+    # year is the dashboard's "All Years" selection and must remain blank.
+    if "year" not in params:
         params["year"] = str(now().year)
     return params
 
@@ -143,14 +150,19 @@ def dashboard(request):
     # ===============================
     # YEAR RANGE
     # ===============================
-    year_range = DataEntry.objects.aggregate(
-        min_y=Min("year"),
-        max_y=Max("year")
-    )
-
-    min_year = year_range["min_y"] or current_year
-    max_year = year_range["max_y"] or current_year
+    entry_year_range = DataEntry.objects.aggregate(min_y=Min("year"), max_y=Max("year"))
+    target_year_range = IndicatorAnnualTarget.objects.aggregate(min_y=Min("year"), max_y=Max("year"))
+    min_year = min(filter(None, [entry_year_range["min_y"], target_year_range["min_y"]]), default=current_year)
+    max_year = max(filter(None, [entry_year_range["max_y"], target_year_range["max_y"]]), default=current_year)
     years = range(min_year, max_year + 1)
+
+    selected_year = int(filter_params["year"]) if str(filter_params.get("year", "")).isdigit() else None
+    annual_target_qs = IndicatorAnnualTarget.objects.filter(indicator__isnull=False)
+    if selected_year is not None:
+        annual_target_qs = annual_target_qs.filter(year=selected_year)
+    annual_target = annual_target_qs.aggregate(total=Coalesce(Sum("target"), 0.0))["total"] or 0
+    actual_value = filtered_entries.aggregate(total=Coalesce(Sum("value"), 0.0))["total"] or 0
+    target_achievement = round((actual_value / annual_target) * 100, 1) if annual_target else 0
 
     metrics = _dashboard_metrics(filtered_entries)
 
@@ -213,6 +225,11 @@ def dashboard(request):
         "total_indicators": total_indicators,
 
         "current_year": current_year,
+        "selected_year": selected_year,
+        "selected_year_label": selected_year or "All years",
+        "annual_target": annual_target,
+        "actual_value": actual_value,
+        "target_achievement": target_achievement,
 
         "kpi_cards": kpi_cards,
         **metrics,
@@ -232,8 +249,34 @@ def dashboard(request):
 
 @meal_team_required() # Only users in MEAL group + superusers can access
 def data_entry_list(request):
-    recent_entries = DataEntry.objects.select_related('indicator', 'project', 'location').order_by('-created_at')
-    return render(request, 'indicators/entry_data_list.html', {"recent_entries": recent_entries})
+    # No query parameter means the current reporting year. An explicit blank
+    # year (the All years option) still allows users to remove the filter.
+    year_filter = request.GET.get("year")
+    if year_filter is None:
+        year_filter = str(now().year)
+    year_filter = year_filter.strip()
+    entries_qs = DataEntry.objects.select_related('indicator', 'project', 'location').prefetch_related(
+        'indicator__annual_targets'
+    )
+    if year_filter.isdigit():
+        entries_qs = entries_qs.filter(year=int(year_filter))
+    recent_entries = list(entries_qs.order_by('-created_at'))
+    for entry in recent_entries:
+        entry.year_target = next(
+            (
+                annual_target.target
+                for annual_target in entry.indicator.annual_targets.all()
+                if annual_target.year == entry.year
+            ),
+            None,
+        )
+    entry_years = set(DataEntry.objects.values_list("year", flat=True))
+    entry_years.update(IndicatorAnnualTarget.objects.values_list("year", flat=True))
+    return render(request, 'indicators/entry_data_list.html', {
+        "recent_entries": recent_entries,
+        "entry_years": sorted(entry_years, reverse=True),
+        "selected_entry_year": int(year_filter) if year_filter.isdigit() else "",
+    })
 
 
 @superuser_required
@@ -273,10 +316,15 @@ def entry_form(request, indicator_id):
     if request.method == 'POST':
         form = DataEntryForm(request.POST, request.FILES)
         if form.is_valid():
-            entry = form.save(commit=False)
-            entry.indicator = indicator
-            entry.created_by = request.user
-            entry.save()
+            with transaction.atomic():
+                entry = form.save(commit=False)
+                entry.indicator = indicator
+                entry.created_by = request.user
+                entry.save(force_insert=True)
+                saved_entry_id = entry.pk
+
+            if not saved_entry_id or not DataEntry.objects.filter(pk=saved_entry_id).exists():
+                raise RuntimeError("The data entry could not be verified after saving.")
 
             if request.headers.get('x-requested-with') == 'XMLHttpRequest':
                 return JsonResponse({'success': True, 'entry_id': entry.pk})
@@ -716,6 +764,32 @@ def create_so(request):
 
 
 @superuser_required
+def import_strategic_plan_view(request):
+    if request.method != "POST":
+        return redirect(_monitoring_route(request, "create_so"))
+    uploaded_file = request.FILES.get("strategic_plan_file")
+    if not uploaded_file:
+        messages.error(request, "Choose a strategic-plan DOCX file before importing.")
+        return redirect(_monitoring_route(request, "create_so"))
+    if not uploaded_file.name.lower().endswith(".docx"):
+        messages.error(request, "The strategic-plan import must be a .docx file.")
+        return redirect(_monitoring_route(request, "create_so"))
+    try:
+        stats = import_strategic_plan(uploaded_file)
+    except Exception as exc:
+        messages.error(request, f"Strategic-plan import failed: {exc}")
+    else:
+        years = ", ".join(str(year) for year in stats.pop("years"))
+        messages.success(
+            request,
+            "Strategic plan imported successfully "
+            f"({stats['strategic_objectives']} SOs, {stats['outputs']} outputs, "
+            f"{stats['indicators']} indicators, years: {years}).",
+        )
+    return redirect(_monitoring_route(request, "create_so"))
+
+
+@superuser_required
 def update_so(request, pk, slug):
     so = get_object_or_404(StrategicObjective, pk=pk, slug=slug)
     form = StrategicObjectiveForm(request.POST or None, instance=so)
@@ -813,13 +887,20 @@ def indicator_detail(request, pk, slug):
 def create_indicator(request, output_id):
     output = get_object_or_404(Output, pk=output_id)
     form = IndicatorForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        indicator = form.save(commit=False)
-        indicator.output = output
-        indicator.save()
-        messages.success(request, "Indicator created.")
+    target_formset = IndicatorAnnualTargetFormSet(request.POST or None)
+    if request.method == "POST" and form.is_valid() and target_formset.is_valid():
+        with transaction.atomic():
+            indicator = form.save(commit=False)
+            indicator.output = output
+            indicator.save()
+            target_formset.instance = indicator
+            target_formset.save()
+            if indicator.target is None:
+                indicator.target = indicator.annual_targets.aggregate(total=Coalesce(Sum("target"), 0.0))["total"]
+                indicator.save(update_fields=["target"])
+        messages.success(request, "Indicator and annual targets created.")
         return redirect(_monitoring_route(request, "output_detail"), pk=output.pk, slug=output.slug)
-    return render(request, "indicators/create_indicator.html", {"form": form, "output": output})
+    return render(request, "indicators/create_indicator.html", {"form": form, "target_formset": target_formset, "output": output})
 
 
 @superuser_required
@@ -827,12 +908,19 @@ def update_indicator(request, pk, slug):
     indicator = get_object_or_404(Indicator, pk=pk, slug=slug)
     output = indicator.output
     form = IndicatorForm(request.POST or None, instance=indicator)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Indicator updated.")
+    target_formset = IndicatorAnnualTargetFormSet(request.POST or None, instance=indicator)
+    if request.method == "POST" and form.is_valid() and target_formset.is_valid():
+        with transaction.atomic():
+            form.save()
+            target_formset.save()
+            if indicator.target is None:
+                indicator.target = indicator.annual_targets.aggregate(total=Coalesce(Sum("target"), 0.0))["total"]
+                indicator.save(update_fields=["target"])
+        messages.success(request, "Indicator and annual targets updated.")
         return redirect(_monitoring_route(request, "indicator_list"))
     return render(request, "indicators/create_indicator.html", {"form": form, "is_update": True,
-                                                                "indicator": indicator, "output": output})
+                                                                "indicator": indicator, "target_formset": target_formset,
+                                                                "output": output})
 
 
 @superuser_required
